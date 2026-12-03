@@ -3,7 +3,7 @@
 ZIPの中身:
   セットアップ.bat / はじめにお読みください.txt / 操作説明書.docx
   納品個数表作成/      … アプリ（app フォルダから test を除いたもの）
-  初期データ/          … 商品マスタ.xlsx（指定したとき）・センターマスタ_案.xlsx・店舗マスタ_案.xlsx
+  初期データ/          … 商品マスタ.xlsx（指定したとき）・センターマスタ_案.xlsx・店舗マスタ_取込用.xlsx
 """
 import argparse, os, re, zipfile
 
@@ -29,7 +29,7 @@ with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
                 continue
             p = os.path.join(d, f)
             z.write(p, top + "納品個数表作成/" + os.path.relpath(p, app).replace(os.sep, "/"))
-    for f in ["センターマスタ_案.xlsx", "店舗マスタ_案.xlsx"]:
+    for f in ["センターマスタ_案.xlsx", "店舗マスタ_取込用.xlsx"]:
         z.write(os.path.join(ROOT, "testdata", f), top + "初期データ/" + f)
     if a.products:
         z.write(a.products, top + "初期データ/商品マスタ.xlsx")
