@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>納品個数表作成 画面レイアウト案</title>
+<style>
+:root{
+  --bg:#f3f5f8; --panel:#fff; --line:#d5dbe3; --line2:#e8ecf1; --text:#1f2933; --sub:#5b6775;
+  --accent:#1f5fae; --accent-weak:#e6eefa; --warn:#b45309; --warn-bg:#fff6e5; --err:#b42318; --err-bg:#fdecea;
+  --ok:#1e7b46; --ok-bg:#e8f5ee; --note:#fffbe6; --note-line:#e9d68a; --mainte:#fff3cd;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Meiryo UI","Yu Gothic UI","Noto Sans CJK JP","Noto Sans JP",sans-serif;font-size:14px;color:var(--text);background:var(--bg)}
+button,input,select{font:inherit}
+.app{display:grid;grid-template-columns:220px 1fr;grid-template-rows:48px 1fr;min-height:100vh}
+header.top{grid-column:1/3;background:#163a66;color:#fff;display:flex;align-items:center;gap:16px;padding:0 16px}
+header.top h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.05em}
+header.top .sp{flex:1}
+header.top .mock{background:#f5c542;color:#3a2a00;font-size:12px;padding:2px 8px;border-radius:3px;font-weight:700}
+header.top label{font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer}
+nav.side{background:#fff;border-right:1px solid var(--line);padding:12px 0}
+nav.side .grp{font-size:11px;color:var(--sub);padding:12px 16px 4px;letter-spacing:.08em}
+nav.side button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:none;padding:9px 16px;cursor:pointer;color:var(--text)}
+nav.side button:hover{background:var(--accent-weak)}
+nav.side button.on{background:var(--accent-weak);color:var(--accent);font-weight:700;box-shadow:inset 3px 0 0 var(--accent)}
+nav.side .id{font-size:11px;color:var(--sub);width:34px}
+nav.side .badge{margin-left:auto;background:var(--err);color:#fff;border-radius:9px;font-size:11px;padding:0 7px}
+main{padding:20px 24px 40px;min-width:0}
+section.screen{display:none}
+section.screen.on{display:block}
+.title{display:flex;align-items:baseline;gap:12px;margin:0 0 14px}
+.title h2{margin:0;font-size:20px}
+.title .gid{font-size:12px;color:var(--sub)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:16px}
+.panel h3{margin:0 0 10px;font-size:15px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:1fr 340px;gap:16px;align-items:start}
+.btn{border:1px solid var(--line);background:#fff;border-radius:4px;padding:6px 14px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.big{padding:10px 22px;font-size:15px}
+.btn.danger{color:var(--err)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.field label{font-size:12px;color:var(--sub)}
+.field input,.field select,.inline select,.inline input{border:1px solid var(--line);border-radius:4px;padding:6px 8px;background:#fff}
+.field input[readonly]{background:#f2f4f7}
+.req::after{content:" *";color:var(--err)}
+.inline{display:flex;align-items:center;gap:6px}
+.inline span{font-size:12px;color:var(--sub)}
+table.list{border-collapse:collapse;width:100%;background:#fff}
+table.list th,table.list td{border-bottom:1px solid var(--line2);padding:7px 8px;text-align:left;white-space:nowrap}
+table.list th{background:#f6f8fb;font-size:12px;color:var(--sub);font-weight:700;position:sticky;top:0}
+table.list td.num,table.list th.num{text-align:right}
+table.list tr.sel td{background:var(--accent-weak)}
+table.list tr.mainte td{background:var(--mainte)}
+table.list tr.unreg td{background:var(--err-bg)}
+table.list tbody tr{cursor:pointer}
+.scroll{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:4px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid}
+.tag.ok{color:var(--ok);background:var(--ok-bg);border-color:#b7dfc6}
+.tag.ng{color:var(--err);background:var(--err-bg);border-color:#f3b9b2}
+.tag.wn{color:var(--warn);background:var(--warn-bg);border-color:#f1d29a}
+.tag.gr{color:var(--sub);background:#f2f4f7;border-color:var(--line)}
+.alert{border-radius:5px;padding:10px 12px;margin-bottom:12px;display:flex;gap:10px;align-items:flex-start}
+.alert.err{background:var(--err-bg);border:1px solid #f3b9b2}
+.alert.wn{background:var(--warn-bg);border:1px solid #f1d29a}
+.alert.ok{background:var(--ok-bg);border:1px solid #b7dfc6}
+.alert b{white-space:nowrap}
+.alert .grow{flex:1}
+.muted{color:var(--sub);font-size:12px}
+.spec{display:none;background:var(--note);border:1px dashed var(--note-line);border-radius:6px;padding:10px 14px;margin-top:8px;font-size:13px}
+.spec h4{margin:0 0 6px;font-size:13px}
+.spec ul{margin:0;padding-left:18px}
+.spec li{margin:2px 0}
+body.notes .spec{display:block}
+/* G-01 */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.step{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.step .no{font-size:12px;color:var(--accent);font-weight:700}
+.step h3{margin:0;font-size:17px}
+.step p{margin:0;color:var(--sub);font-size:13px;flex:1}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:6px 12px;font-size:13px}
+.kv div:nth-child(odd){color:var(--sub)}
+/* G-02 */
+.drop{border:2px dashed #9fb3cc;border-radius:8px;padding:28px;text-align:center;background:#f8fbff;color:var(--sub)}
+.drop strong{display:block;color:var(--text);font-size:15px;margin-bottom:6px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:12px}
+.stat{background:#f6f8fb;border:1px solid var(--line2);border-radius:6px;padding:10px}
+.stat .l{font-size:12px;color:var(--sub)}
+.stat .v{font-size:20px;font-weight:700}
+/* G-03 grid */
+.ksheet{display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:4px}
+table.kgrid{border-collapse:collapse;background:#fff;font-size:13px}
+table.kgrid th,table.kgrid td{border:1px solid #b9c2cf;padding:0 6px;height:28px;text-align:right}
+table.kgrid th{background:#eef2f7;font-size:11px;text-align:center;font-weight:700;line-height:1.2;padding:3px 4px}
+table.kgrid th.dark{background:#253447;color:#fff}
+table.kgrid td.no{font-weight:700;text-align:center;width:38px}
+table.kgrid td.nm{text-align:left;width:92px;white-space:nowrap}
+table.kgrid td.tot{font-weight:700;background:#f6f8fb;width:46px}
+table.kgrid td.q{width:52px}
+table.kgrid td.kc{padding:0;width:56px;background:#fffdf0}
+table.kgrid td.kc input{width:100%;height:26px;border:0;background:transparent;text-align:right;padding:0 6px}
+table.kgrid td.kc input:focus{outline:2px solid var(--accent);background:#fff}
+table.kgrid tr.empty td{background:#fafbfc}
+table.kgrid tr.sum td{font-weight:700;background:#253447;color:#fff}
+.totals{display:flex;gap:18px;font-size:13px;margin:10px 0 0}
+.totals b{font-size:16px}
+/* print preview */
+.overlay{display:none;position:fixed;inset:0;background:rgba(20,28,40,.55);z-index:50;overflow:auto;padding:24px}
+.overlay.on{display:block}
+.overlay .bar{position:sticky;top:-24px;background:#fff;border-radius:6px;padding:10px 14px;display:flex;gap:10px;align-items:center;margin-bottom:16px;z-index:2}
+.pages{display:flex;flex-direction:column;align-items:center;gap:20px}
+.sheet{width:297mm;height:210mm;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.35);padding:7mm 8mm;position:relative;color:#000;font-family:"Meiryo","Yu Gothic","Noto Sans CJK JP",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+.sheet .hd{display:grid;grid-template-columns:96mm 1fr 92mm;gap:4mm}
+.sheet .lbl{background:#9cc9f5;font-size:2.6mm;text-align:center;border:.3mm solid #000}
+.sheet .code{display:grid;grid-template-columns:repeat(6,1fr);width:66mm;border:.3mm solid #000;border-top:0}
+.sheet .code div{border-left:.2mm solid #000;font-size:5.4mm;height:7.4mm;line-height:7.4mm;padding-left:1mm}
+.sheet .code div:first-child{border-left:0}
+.sheet .small{font-size:2.4mm}
+.sheet .tori{font-size:4.4mm;font-weight:700;border-bottom:.3mm solid #000;width:72mm;padding:.5mm 0}
+.sheet .bumon{display:grid;grid-template-columns:11mm 55mm;border:.3mm solid #000;height:9mm;margin-top:1.5mm}
+.sheet .bumon div:first-child{background:#9cc9f5;font-size:2.6mm;display:flex;align-items:center;justify-content:center;border-right:.3mm solid #000}
+.sheet .bumon div:last-child{font-size:4.6mm;font-weight:700;display:flex;align-items:center;padding-left:5mm}
+.sheet .shiwake{display:grid;grid-template-columns:11mm repeat(4,20mm);border:.3mm solid #000;height:7.5mm;margin-top:1.5mm;width:max-content}
+.sheet .shiwake div{border-left:.2mm solid #000;font-size:2.8mm;display:flex;align-items:center;justify-content:center}
+.sheet .shiwake div:first-child{background:#9cc9f5;border-left:0;font-size:2.4mm;text-align:center;line-height:1.1}
+.sheet .mid{padding-top:14mm;font-size:2.6mm}
+.sheet .mid .ln{border-bottom:.3mm solid #000;height:7.5mm;display:flex;align-items:flex-end;gap:4mm;padding-bottom:.6mm;width:80mm}
+.sheet .mid .ln span:last-child{font-size:3.2mm}
+.sheet .rt{display:flex;flex-direction:column;align-items:flex-end;gap:2mm}
+.sheet .rt .top{display:flex;gap:3mm;align-items:flex-start}
+.sheet .ryaku{border:.3mm solid #000;padding:1mm;width:38mm}
+.sheet .ryaku div{border:.3mm solid #000;font-size:7mm;font-weight:700;text-align:center;height:11mm;line-height:11mm}
+.sheet .sign{display:grid;grid-template-columns:22mm 22mm;border:.3mm solid #000}
+.sheet .sign div{font-size:2.4mm;text-align:center;background:#9cc9f5;border-bottom:.3mm solid #000}
+.sheet .sign div:nth-child(2){border-left:.3mm solid #000}
+.sheet .sign i{display:block;height:13mm;border-right:.3mm solid #000}
+.sheet .sign i:last-child{border-right:0}
+.sheet .date{display:grid;grid-template-columns:48mm 15mm 32mm;border:.3mm solid #000;height:12mm;width:max-content}
+.sheet .date>div{position:relative}
+.sheet .date .d1{font-size:2.6mm;padding:.5mm 1mm}
+.sheet .date .d1 b{position:absolute;left:2mm;bottom:.5mm;font-size:3.6mm}
+.sheet .date .bin{border:.6mm solid #000;font-size:4.4mm;font-weight:700;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 1mm .5mm}
+.sheet .date .te{font-size:2.6mm;padding:.5mm 1mm}
+.sheet .date .te b{position:absolute;right:1mm;bottom:.5mm;font-size:3.2mm}
+.sheet .tooshi{border:.6mm solid #000;font-size:4.2mm;font-weight:700;padding:1.2mm 4mm;width:62mm;display:flex;justify-content:space-between}
+.sheet .body{display:flex;gap:4mm;margin-top:2.5mm}
+.sheet table.f{border-collapse:collapse;table-layout:fixed}
+.sheet table.f th,.sheet table.f td{border:.25mm solid #000;padding:0 .8mm;overflow:hidden;white-space:nowrap}
+.sheet table.f th{font-size:2.5mm;font-weight:400;height:4.4mm;text-align:center}
+.sheet table.f th.kt{background:#000;color:#fff}
+.sheet table.f td{height:7.3mm;font-size:3.6mm;text-align:right}
+.sheet table.f td.no{font-size:4.2mm;font-weight:700;text-align:center}
+.sheet table.f td.nm{font-size:2.6mm;text-align:left}
+.sheet table.f tr.sm td{height:7.6mm;font-weight:700}
+.sheet table.f tr.sm td.lb{background:#000;color:#fff;text-align:center;font-size:3.2mm}
+.sheet table.f tr.blank td{border:0}
+.sheet.c4 table.f td{font-size:3mm;height:7.3mm}
+.sheet.c4 table.f td.no{font-size:3.4mm}
+.sheet.c4 table.f td.nm{font-size:2.2mm}
+.sheet.c4 table.f th{font-size:1.75mm;padding:0 .3mm}
+.sheet .ft{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:6mm}
+.sheet .ft .n1{font-size:3.4mm;font-weight:700}
+.sheet .ft .cn{font-size:2.8mm;border-bottom:.3mm solid #000;padding-bottom:.5mm;min-width:70mm}
+.sheet .note1{font-size:3.4mm;font-weight:700;margin-bottom:1.5mm}
+.sheet .note-s{font-size:2.3mm;margin-top:.6mm}
+@media print{
+  @page{size:A4 landscape;margin:0}
+  body{background:#fff}
+  .app,.overlay .bar{display:none!important}
+  .overlay{display:block!important;position:static;padding:0;background:#fff}
+  .pages{gap:0}
+  .sheet{box-shadow:none;page-break-after:always;break-after:page}
+}
+</style>
+</head>
+<body class="notes">
+<div class="app">
+  <header class="top">
+    <h1>納品個数表作成</h1>
+    <span class="mock">画面レイアウト案（モック）</span>
+    <span class="sp"></span>
+    <label><input type="checkbox" id="tgNotes" checked> 仕様メモを表示</label>
+  </header>
+  <nav class="side" id="nav">
+    <div class="grp">毎日の作業</div>
+    <button data-s="g01" class="on"><span class="id">G-01</span>メニュー</button>
+    <button data-s="g02"><span class="id">G-02</span>① 売上データ取込</button>
+    <button data-s="g03"><span class="id">G-03</span>② 確認・客注入力</button>
+    <button data-s="g04"><span class="id">G-04</span>③ 印刷</button>
+    <div class="grp">マスタ</div>
+    <button data-s="g05"><span class="id">G-05</span>商品マスタ<span class="badge">1</span></button>
+    <button data-s="g06"><span class="id">G-06</span>店舗マスタ<span class="badge">1</span></button>
+    <button data-s="g07"><span class="id">G-07</span>センターマスタ<span class="badge">1</span></button>
+    <button data-s="g08"><span class="id">G-08</span>部門・自社情報</button>
+    <div class="grp">その他</div>
+    <button data-s="g09"><span class="id">G-09</span>バックアップ</button>
+  </nav>
+  <main>
+
+<!-- ============ G-01 メニュー ============ -->
+<section class="screen on" id="g01">
+  <div class="title"><h2>メニュー</h2><span class="gid">G-01</span></div>
+  <div class="alert err"><b>印刷できない個数表があります</b><div class="grow">要メンテの商品 1件、未登録の店舗 1件、未登録のセンター 1件があります。マスタを登録すると印刷できるようになります。</div><button class="btn" data-go="g05">商品マスタへ</button></div>
+  <div class="steps">
+    <div class="step"><span class="no">STEP 1</span><h3>売上データ取込</h3><p>基幹システムから出力した売上CSVを取り込みます。</p><div class="muted">最終取込: 2026/12/01 分（12/01 07:45）</div><button class="btn pri big" data-go="g02">取込へ</button></div>
+    <div class="step"><span class="no">STEP 2</span><h3>確認・客注入力</h3><p>集計結果を個数表と同じ並びで確認し、客注の個数を入力します。</p><div class="muted">客注の入力: 3件</div><button class="btn pri big" data-go="g03">確認・入力へ</button></div>
+    <div class="step"><span class="no">STEP 3</span><h3>印刷</h3><p>センター × 部門 × 便 ごとの納品個数表を印刷します。</p><div class="muted">印刷可 30枚 ／ 印刷不可 3枚</div><button class="btn pri big" data-go="g04">印刷へ</button></div>
+  </div>
+  <div class="cols" style="margin-top:16px;grid-template-columns:1fr 1fr">
+    <div class="panel"><h3>保存中のデータ（直近3日分）</h3>
+      <table class="list"><thead><tr><th>納品日</th><th class="num">行数</th><th class="num">センター</th><th class="num">個数表</th><th>取込日時</th></tr></thead>
+      <tbody><tr><td>2026/12/01 (火)</td><td class="num">1,669</td><td class="num">7</td><td class="num">33</td><td>12/01 07:45</td></tr>
+      <tr><td>2026/11/30 (月)</td><td class="num">1,702</td><td class="num">6</td><td class="num">30</td><td>11/30 07:41</td></tr>
+      <tr><td>2026/11/29 (日)</td><td class="num">1,588</td><td class="num">6</td><td class="num">29</td><td>11/29 07:52</td></tr></tbody></table>
+      <p class="muted">新しい日付を取り込むと、11/29 分は自動で削除されます。</p>
+    </div>
+    <div class="panel"><h3>マスタの状態</h3>
+      <div class="kv">
+        <div>商品マスタ</div><div>1,009件 <span class="tag ng">要メンテ 1</span></div>
+        <div>店舗マスタ</div><div>207件 <span class="tag ng">未登録 1</span></div>
+        <div>センターマスタ</div><div>6件 <span class="tag ng">未登録 1</span></div>
+        <div>最終バックアップ</div><div>2026/11/28 17:10 <span class="tag wn">マスタ変更後に未実施</span></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn" data-go="g09">バックアップへ</button></div>
+    </div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>毎日の作業を STEP 1〜3 の順に進められるようにする。</li>
+    <li>印刷できない原因（要メンテ商品・未登録の店舗やセンター）がある場合は、画面上部に赤で表示し、該当するマスタ画面へ移動できる。</li>
+    <li>マスタを変更したあとバックアップしていない場合は「マスタ変更後に未実施」と表示し、書き出しを促す。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-02 取込 ============ -->
+<section class="screen" id="g02">
+  <div class="title"><h2>売上データ取込</h2><span class="gid">G-02</span></div>
+  <div class="panel">
+    <div class="drop"><strong>売上CSVをここにドラッグ＆ドロップ</strong>または <button class="btn pri">ファイルを選択</button><div style="margin-top:8px" class="muted">基幹システムから出力したCSVを、Excelで開かずにそのまま取り込んでください。</div></div>
+  </div>
+  <div class="panel">
+    <h3>取込結果　<span class="muted">売上データ_テスト_異常系_20261201.csv</span></h3>
+    <div class="alert ok"><b>取込完了</b><div class="grow">納品日 2026/12/01 (火) のデータを取り込みました。</div></div>
+    <div class="stats">
+      <div class="stat"><div class="l">納品日</div><div class="v">12/01</div></div>
+      <div class="stat"><div class="l">行数</div><div class="v">1,669</div></div>
+      <div class="stat"><div class="l">センター</div><div class="v">7</div></div>
+      <div class="stat"><div class="l">店舗</div><div class="v">215</div></div>
+      <div class="stat"><div class="l">警告</div><div class="v" style="color:var(--err)">3</div></div>
+    </div>
+    <table class="list"><thead><tr><th>種類</th><th>内容</th><th>対応</th><th></th></tr></thead><tbody>
+      <tr class="unreg"><td><span class="tag ng">センター未登録</span></td><td>1999　本庄チルドセンター（店舗 5件: 1301〜1305）</td><td>センターと店舗を登録するまで、このセンターは印刷できません</td><td><button class="btn" data-go="g07">登録する</button></td></tr>
+      <tr class="unreg"><td><span class="tag ng">店舗未登録</span></td><td>伊勢崎チルドセンター　1299　新店</td><td>店舗を登録するまで、伊勢崎の該当する個数表は印刷できません</td><td><button class="btn" data-go="g06">登録する</button></td></tr>
+      <tr class="mainte"><td><span class="tag wn">商品を自動追記</span></td><td>4999999999994　マスタ未登録テスト商品</td><td>受注単位・荷姿を入力してください</td><td><button class="btn" data-go="g05">メンテする</button></td></tr>
+    </tbody></table>
+  </div>
+  <div class="panel">
+    <h3>エラー表示の例（取り込まない場合）</h3>
+    <div class="alert err"><b>取り込めません</b><div class="grow">商品コードが「4.00E+11」のような形になっています。CSVがExcelで保存された可能性があります。<br>基幹システムから出力したファイルを、そのまま取り込んでください。</div></div>
+    <div class="alert wn"><b>確認</b><div class="grow">2026/12/01 分のデータはすでに取り込まれています。置き換えますか？　入力済みの客注（3件）はそのまま残ります。</div><button class="btn pri">置き換える</button><button class="btn">やめる</button></div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>CSVの項目は1行目の項目名で探す（列の順番が変わっても動く）。</li>
+    <li>エラー（取り込まない）: 商品コードが指数表記／必要な項目がない／納品日が複数ある。</li>
+    <li>警告（取り込む）: 未登録の商品は商品マスタに自動追記（要メンテ）。未登録の店舗・センターは「登録する」から、CSVの名称を初期値にして登録できる。</li>
+    <li>同じ納品日の再取込は、確認のうえ置き換える。客注は残す。</li>
+    <li>取込のたびに、納品日が新しいものから3日分だけを残す。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-03 確認・客注入力 ============ -->
+<section class="screen" id="g03">
+  <div class="title"><h2>確認・客注入力</h2><span class="gid">G-03</span></div>
+  <div class="panel">
+    <div class="row">
+      <div class="inline"><span>納品日</span><select><option>2026/12/01 (火)</option><option>2026/11/30 (月)</option><option>2026/11/29 (日)</option></select></div>
+      <div class="inline"><span>センター</span><select id="selC"></select></div>
+      <div class="inline"><span>部門</span><select id="selB"></select></div>
+      <div class="inline"><span>便</span><select id="selN"></select></div>
+      <span class="sp" style="flex:1"></span>
+      <button class="btn" id="btnPrev3">この個数表をプレビュー</button>
+    </div>
+  </div>
+  <div id="g03warn"></div>
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h3 id="g03title" style="margin:0"></h3>
+      <span class="muted">黄色の「客注」欄だけ入力できます（自動保存）</span>
+    </div>
+    <div class="ksheet" id="ksheet"></div>
+    <div class="totals" id="ktotals"></div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>個数表と同じ並び（1列15店舗、店舗コードの昇順）で表示する。46店舗以上は4列になる（センターで「狭山」を選ぶと確認できる）。</li>
+    <li>数量のない店舗も、店舗マスタに登録されていれば表示する。</li>
+    <li>入力できるのは客注だけ（0以上の整数）。入力すると個口数計と合計がすぐ変わる。保存ボタンはなく、自動で保存する。</li>
+    <li>印刷できない原因がある個数表は、上部に理由とマスタへの移動ボタンを表示する。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-04 印刷 ============ -->
+<section class="screen" id="g04">
+  <div class="title"><h2>印刷</h2><span class="gid">G-04</span></div>
+  <div class="panel">
+    <div class="row">
+      <div class="inline"><span>納品日</span><select><option>2026/12/01 (火)</option><option>2026/11/30 (月)</option><option>2026/11/29 (日)</option></select></div>
+      <div class="inline"><span>センター</span><select id="selPC"><option value="">すべて</option></select></div>
+      <span style="flex:1"></span>
+      <button class="btn" id="btnAll">印刷可をすべて選択</button>
+      <button class="btn" id="btnNone">選択を解除</button>
+      <button class="btn pri big" id="btnPrev">プレビュー・印刷</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">個数表の一覧</h3><span class="muted" id="selCount"></span></div>
+    <div class="scroll" style="max-height:520px">
+      <table class="list" id="plist"><thead><tr><th style="width:36px"></th><th>センター</th><th>部門</th><th>便</th><th class="num">通し枚数</th><th class="num">店舗数</th><th class="num">ダンボール</th><th class="num">自社コンテナ</th><th class="num">トート</th><th class="num">個口数計</th><th>状態</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>数量が1つもない「センター × 部門 × 便」は一覧に出さない。</li>
+    <li>印刷できない個数表は、チェックできず、状態に理由を表示する。</li>
+    <li>通し枚数は、同じ納品日・同じセンターの中での「何枚目／全何枚」（部門 → 便 の順）。</li>
+    <li>「プレビュー・印刷」で選んだ個数表を画面で確認し、Edgeの印刷画面からまとめて印刷する（A4横）。</li>
+    <li>このモックでは、伊勢崎と狭山（部門2・1便）だけプレビューできます。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-05 商品マスタ ============ -->
+<section class="screen" id="g05">
+  <div class="title"><h2>商品マスタ</h2><span class="gid">G-05</span></div>
+  <div class="panel">
+    <div class="row">
+      <input id="pq" placeholder="コード・商品名・カナで検索" style="border:1px solid var(--line);border-radius:4px;padding:6px 8px;width:300px">
+      <label class="inline"><input type="checkbox" id="pm"> <span style="color:var(--text);font-size:14px">要メンテのみ表示</span></label>
+      <span style="flex:1"></span>
+      <button class="btn">新規登録</button>
+      <button class="btn">Excelから一括取込</button>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="panel" style="padding:0">
+      <div class="scroll" style="border:0">
+        <table class="list" id="ptbl"><thead><tr><th>相手・商品コード</th><th>相手・商品名</th><th class="num">受注単位</th><th>荷姿</th><th>便</th><th>状態</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="muted" style="padding:8px 12px">全 1,009件中 <span id="pcount"></span>件を表示（モックでは一部のみ）</div>
+    </div>
+    <div class="panel" id="pedit">
+      <h3>商品の修正</h3>
+      <div class="field"><label>相手・商品コード</label><input id="pf_code" readonly></div>
+      <div class="field"><label class="req">相手・商品名</label><input id="pf_name"></div>
+      <div class="field"><label>相手・商品名（カナ）</label><input id="pf_kana"></div>
+      <div class="field"><label class="req">受注単位</label><input id="pf_unit" placeholder="例: 1、10、0.5"></div>
+      <div class="field"><label class="req">荷姿</label><select id="pf_ni"><option value="">（未入力）</option><option value="1">1: ダンボール</option><option value="2">2: 自社コンテナ</option><option value="3">3: トート</option><option value="4">4: 個数表に載せない</option></select></div>
+      <div class="field"><label>便</label><select id="pf_bin"><option value="">（空欄: CSVの便Noを使う）</option><option value="1">1便</option><option value="2">2便</option></select></div>
+      <div class="row"><button class="btn pri">保存</button><button class="btn danger">削除</button></div>
+    </div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>取込で自動追記された商品は「要メンテ」（黄色）。受注単位と荷姿の両方を入力して保存すると、要メンテが外れる。</li>
+    <li>受注単位を保存すると、集計はすぐ計算し直される。</li>
+    <li>「Excelから一括取込」は、現在の商品マスタExcel（1行目が凡例、2行目が見出し）をそのまま読み込む。使わない列は読み飛ばす。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-06 店舗マスタ ============ -->
+<section class="screen" id="g06">
+  <div class="title"><h2>店舗マスタ</h2><span class="gid">G-06</span></div>
+  <div class="panel">
+    <div class="row">
+      <div class="inline"><span>センター</span><select id="selSC"></select></div>
+      <span style="flex:1"></span>
+      <button class="btn">新規登録</button>
+      <button class="btn">Excelから一括取込</button>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="panel" style="padding:0">
+      <div class="scroll" style="border:0">
+        <table class="list" id="stbl"><thead><tr><th>店舗コード</th><th>店番</th><th>店舗名（印字用）</th><th>有効</th><th>印字位置</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div class="panel">
+      <h3 id="sedit_t">店舗の修正</h3>
+      <div class="field"><label>センター</label><input id="sf_c" readonly></div>
+      <div class="field"><label class="req">店舗コード</label><input id="sf_code"></div>
+      <div class="field"><label class="req">店番（印字用）</label><input id="sf_no"></div>
+      <div class="field"><label class="req">店舗名（印字用）</label><input id="sf_name"></div>
+      <div class="field"><label>有効区分</label><select id="sf_on"><option value="1">有効（印字する）</option><option value="0">無効（印字しない）</option></select></div>
+      <div class="row"><button class="btn pri">保存</button><button class="btn danger">削除</button></div>
+    </div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>印字順は店舗コードの昇順。「印字位置」は個数表の何列目・何行目に印字されるかの目安。</li>
+    <li>取込で見つかった未登録の店舗は赤で表示する。クリックすると、店番（店舗コードの下3桁）とCSVの店舗名を初期値にして登録できる。</li>
+    <li>CSVの店舗名は2文字に切り詰められているため、正式な店舗名に直して登録する。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-07 センターマスタ ============ -->
+<section class="screen" id="g07">
+  <div class="title"><h2>センターマスタ</h2><span class="gid">G-07</span></div>
+  <div class="cols">
+    <div class="panel" style="padding:0">
+      <table class="list" id="ctbl"><thead><tr><th>センターコード</th><th>センター名</th><th>略称</th><th>TEL</th><th>FAX</th><th class="num">店舗数</th><th>状態</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="panel">
+      <h3 id="cedit_t">センターの修正</h3>
+      <div class="field"><label class="req">センターコード</label><input id="cf_code"></div>
+      <div class="field"><label class="req">センター名（右下に印字）</label><input id="cf_name"></div>
+      <div class="field"><label class="req">センター略称（右上に印字）</label><input id="cf_r"></div>
+      <div class="field"><label>TEL</label><input id="cf_tel"></div>
+      <div class="field"><label>FAX</label><input id="cf_fax"></div>
+      <div class="field"><label>有効区分</label><select><option>有効</option><option>無効</option></select></div>
+      <div class="row"><button class="btn pri">保存</button><button class="btn danger">削除</button></div>
+    </div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>新しいセンターは、ここと店舗マスタに登録するだけで個数表を作れる。</li>
+    <li>取込で見つかった未登録のセンターは赤で表示する。クリックすると、CSVのセンター名を初期値にして登録できる（略称の初期値は「チルドセンター」を除いた名前）。</li>
+    <li>センター名は「○株式会社Y　伊勢崎チルドセンター」の形で右下に、略称は右上の枠に印字する。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-08 部門・自社情報 ============ -->
+<section class="screen" id="g08">
+  <div class="title"><h2>部門マスタ・自社情報</h2><span class="gid">G-08</span></div>
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <div class="panel"><h3>部門マスタ</h3>
+      <table class="list"><thead><tr><th style="width:90px">部門コード</th><th>部門名（個数表に印字）</th></tr></thead><tbody>
+        <tr><td>0</td><td><input style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;width:100%" placeholder="（未設定）"></td></tr>
+        <tr><td>1</td><td><input style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;width:100%" placeholder="（未設定）"></td></tr>
+        <tr><td>2</td><td><input style="border:1px solid var(--line);border-radius:4px;padding:5px 8px;width:100%" value="精肉"></td></tr>
+      </tbody></table>
+      <div class="row" style="margin-top:10px"><button class="btn">行を追加</button><button class="btn pri">保存</button></div>
+    </div>
+    <div class="panel"><h3>自社情報（個数表のヘッダに印字）</h3>
+      <div class="field"><label class="req">取引先コード（6桁）</label><input value="011517"></div>
+      <div class="field"><label class="req">お取引先名</label><input value="マルイチ産商　長野広域販売部"></div>
+      <div class="row" style="flex-wrap:nowrap"><div class="field" style="flex:1"><label>TEL</label><input></div><div class="field" style="flex:1"><label>FAX</label><input></div></div>
+      <div class="row" style="flex-wrap:nowrap"><div class="field" style="flex:1"><label>ご担当者</label><input></div><div class="field" style="flex:1"><label>緊急連絡先</label><input></div></div>
+      <button class="btn pri">保存</button>
+    </div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>部門コードは CSV の「EDI商品分類（大）」。部門名が未設定の部門があると、その部門の個数表は部門欄が空欄で印字される（部門名は確認中: U-01）。</li>
+  </ul></div>
+</section>
+
+<!-- ============ G-09 バックアップ ============ -->
+<section class="screen" id="g09">
+  <div class="title"><h2>バックアップ</h2><span class="gid">G-09</span></div>
+  <div class="alert wn"><b>バックアップを書き出してください</b><div class="grow">最後の書き出し（2026/11/28 17:10）のあとに、マスタが変更されています。</div></div>
+  <div class="cols" style="grid-template-columns:1fr 1fr">
+    <div class="panel"><h3>書き出し</h3>
+      <p class="muted">マスタ（商品・店舗・センター・部門）と自社情報を、1つのファイルに保存します。<br>ファイル名の例: 納品個数表_バックアップ_20261201.json</p>
+      <button class="btn pri big">バックアップを書き出す</button>
+    </div>
+    <div class="panel"><h3>読み込み（元に戻す）</h3>
+      <p class="muted">書き出したファイルを読み込んで、マスタと自社情報を元に戻します。<br>現在のマスタは上書きされます。</p>
+      <button class="btn big">ファイルを選んで読み込む</button>
+    </div>
+  </div>
+  <div class="spec"><h4>仕様メモ</h4><ul>
+    <li>データはEdgeの中に保存されるため、「閲覧データのクリア」やPCの交換で消える。マスタを変えたら書き出す（運用ルール R-2）。</li>
+    <li>売上データは基幹システムから出力し直せるため、バックアップには含めない。</li>
+    <li>読み込む前に確認メッセージを出す。</li>
+  </ul></div>
+</section>
+
+  </main>
+</div>
+
+<div class="overlay" id="ov">
+  <div class="bar"><b>印刷プレビュー</b><span class="muted" id="ovInfo"></span><span style="flex:1"></span><button class="btn pri" onclick="window.print()">印刷する</button><button class="btn" id="ovClose">閉じる</button></div>
+  <div class="pages" id="pages"></div>
+</div>
+
+<script>
+const D = {"forms": {"1991_部門2_1便": [["011", "高麗", 0, 9, 0], ["014", "所沢", 0, 1, 0], ["026", "東所", 0, 6, 1], ["043", "狭山", 1, 6, 4], ["046", "川島", 1, 5, 4], ["047", "富士", 1, 1, 0], ["050", "入間", 0, 9, 1], ["071", "川越", 1, 1, 0], ["073", "入間", 1, 5, 2], ["077", "北入", 0, 5, 3], ["083", "所沢", 0, 6, 2], ["087", "入曽", 2, 2, 0], ["088", "川越", 1, 2, 0], ["102", "所沢", 0, 6, 5], ["107", "上福", 0, 13, 0], ["109", "三芳", 0, 5, 1], ["110", "上福", 1, 13, 2], ["119", "川越", 0, 6, 1], ["129", "新座", 0, 5, 0], ["130", "所沢", 2, 5, 0], ["132", "青梅", 0, 12, 2], ["138", "八王", 0, 5, 2], ["143", "立川", 2, 9, 0], ["147", "川越", 1, 11, 1], ["149", "小平", 3, 8, 5], ["152", "新座", 0, 1, 2], ["154", "東大", 1, 9, 4], ["155", "西武", 0, 1, 0], ["156", "志木", 0, 5, 1], ["169", "志木", 1, 2, 0], ["171", "川越", 0, 1, 1], ["172", "らら", 2, 5, 6], ["174", "朝霞", 1, 6, 3], ["186", "日野", 1, 10, 0], ["196", "川越", 0, 6, 0], ["199", "東久", 0, 6, 2], ["201", "所沢", 0, 5, 0], ["209", "川越", 0, 1, 2], ["211", "ふじ", 0, 1, 0], ["213", "川越", 0, 1, 0], ["217", "八王", 0, 6, 1], ["225", "東大", 0, 7, 3], ["233", "杉並", 0, 1, 3], ["238", "福生", 0, 1, 0], ["242", "まる", 0, 1, 0], ["243", "八王", 0, 6, 1]], "1998_部門0_1便": [["051", "中之条", 0, 1, 0], ["052", "足　利", 0, 0, 0], ["055", "高崎井野", 0, 0, 0], ["058", "羽生", 0, 0, 0], ["060", "佐野浅沼", 0, 0, 0], ["064", "前橋関根", 0, 0, 0], ["065", "安　中", 0, 4, 0], ["070", "前橋六供", 0, 0, 0], ["072", "野　木", 0, 0, 0], ["081", "足利八幡", 0, 0, 0], ["093", "富　岡", 0, 0, 0], ["098", "足利大前", 0, 1, 0], ["106", "桐生相生", 0, 8, 0], ["116", "古河松並", 0, 0, 0], ["118", "太田小舞木", 0, 0, 0], ["126", "高崎飯塚", 0, 0, 0], ["127", "高崎高関", 0, 0, 0], ["128", "前橋日吉", 0, 4, 0], ["133", "桐生境野", 0, 4, 0], ["159", "前橋箱田", 0, 8, 0], ["183", "藤岡", 0, 0, 0], ["185", "館林AM", 0, 5, 0], ["200", "スマｰク伊勢崎", 0, 0, 0], ["204", "古河大堤", 0, 4, 0], ["218", "加須", 0, 0, 0], ["219", "ﾄﾅﾘｴ宇都宮", 0, 0, 0], ["230", "渋川", 0, 0, 0]], "1998_部門1_1便": [["051", "中之条", 0, 0, 24], ["052", "足　利", 0, 0, 0], ["055", "高崎井野", 0, 0, 0], ["058", "羽生", 0, 0, 1], ["060", "佐野浅沼", 0, 0, 5], ["064", "前橋関根", 0, 0, 0], ["065", "安　中", 0, 0, 4], ["070", "前橋六供", 0, 0, 0], ["072", "野　木", 0, 0, 0], ["081", "足利八幡", 0, 0, 0], ["093", "富　岡", 0, 0, 4], ["098", "足利大前", 0, 4, 4], ["106", "桐生相生", 0, 0, 4], ["116", "古河松並", 0, 0, 1], ["118", "太田小舞木", 0, 0, 5], ["126", "高崎飯塚", 0, 0, 0], ["127", "高崎高関", 0, 0, 0], ["128", "前橋日吉", 0, 0, 1], ["133", "桐生境野", 0, 0, 4], ["159", "前橋箱田", 0, 0, 0], ["183", "藤岡", 0, 0, 0], ["185", "館林AM", 0, 0, 0], ["200", "スマｰク伊勢崎", 0, 0, 0], ["204", "古河大堤", 0, 0, 1], ["218", "加須", 0, 0, 8], ["219", "ﾄﾅﾘｴ宇都宮", 0, 0, 0], ["230", "渋川", 0, 0, 0]], "1998_部門1_2便": [["051", "中之条", 0, 0, 1], ["052", "足　利", 0, 0, 0], ["055", "高崎井野", 0, 0, 0], ["058", "羽生", 0, 0, 0], ["060", "佐野浅沼", 0, 0, 4], ["064", "前橋関根", 0, 0, 0], ["065", "安　中", 0, 0, 0], ["070", "前橋六供", 0, 0, 5], ["072", "野　木", 0, 0, 0], ["081", "足利八幡", 0, 0, 0], ["093", "富　岡", 0, 0, 0], ["098", "足利大前", 0, 0, 1], ["106", "桐生相生", 0, 0, 2], ["116", "古河松並", 0, 0, 0], ["118", "太田小舞木", 0, 0, 0], ["126", "高崎飯塚", 0, 0, 0], ["127", "高崎高関", 0, 0, 0], ["128", "前橋日吉", 0, 0, 4], ["133", "桐生境野", 0, 0, 0], ["159", "前橋箱田", 0, 0, 0], ["183", "藤岡", 0, 0, 0], ["185", "館林AM", 0, 0, 0], ["200", "スマｰク伊勢崎", 0, 0, 0], ["204", "古河大堤", 0, 0, 0], ["218", "加須", 0, 0, 0], ["219", "ﾄﾅﾘｴ宇都宮", 0, 0, 0], ["230", "渋川", 0, 0, 0]], "1998_部門2_1便": [["051", "中之条", 2, 6, 0], ["052", "足　利", 0, 5, 1], ["055", "高崎井野", 0, 4, 4], ["058", "羽生", 0, 5, 0], ["060", "佐野浅沼", 1, 9, 4], ["064", "前橋関根", 1, 5, 0], ["065", "安　中", 1, 1, 0], ["070", "前橋六供", 1, 8, 0], ["072", "野　木", 0, 2, 0], ["081", "足利八幡", 0, 2, 0], ["093", "富　岡", 2, 2, 2], ["098", "足利大前", 1, 5, 1], ["106", "桐生相生", 2, 2, 5], ["116", "古河松並", 2, 5, 0], ["118", "太田小舞木", 0, 1, 3], ["126", "高崎飯塚", 1, 9, 1], ["127", "高崎高関", 1, 1, 2], ["128", "前橋日吉", 1, 1, 2], ["133", "桐生境野", 1, 5, 1], ["159", "前橋箱田", 0, 1, 0], ["183", "藤岡", 2, 1, 1], ["185", "館林AM", 0, 2, 0], ["200", "スマｰク伊勢崎", 0, 6, 0], ["204", "古河大堤", 0, 1, 0], ["218", "加須", 1, 14, 2], ["219", "ﾄﾅﾘｴ宇都宮", 0, 1, 1], ["230", "渋川", 1, 1, 0]], "1998_部門2_2便": [["051", "中之条", 1, 0, 0], ["052", "足　利", 1, 0, 0], ["055", "高崎井野", 0, 0, 4], ["058", "羽生", 1, 0, 0], ["060", "佐野浅沼", 1, 0, 0], ["064", "前橋関根", 1, 0, 0], ["065", "安　中", 1, 0, 0], ["070", "前橋六供", 1, 0, 0], ["072", "野　木", 2, 0, 0], ["081", "足利八幡", 1, 0, 0], ["093", "富　岡", 1, 0, 0], ["098", "足利大前", 1, 0, 0], ["106", "桐生相生", 1, 0, 0], ["116", "古河松並", 1, 0, 0], ["118", "太田小舞木", 1, 0, 0], ["126", "高崎飯塚", 1, 0, 4], ["127", "高崎高関", 1, 0, 4], ["128", "前橋日吉", 1, 0, 0], ["133", "桐生境野", 1, 0, 5], ["159", "前橋箱田", 1, 0, 4], ["183", "藤岡", 1, 0, 0], ["185", "館林AM", 1, 0, 1], ["200", "スマｰク伊勢崎", 1, 0, 0], ["204", "古河大堤", 1, 0, 0], ["218", "加須", 1, 0, 0], ["219", "ﾄﾅﾘｴ宇都宮", 1, 0, 0], ["230", "渋川", 1, 0, 0]]}, "summary": [["1951_部門0_1便", "1951", "熊谷チルドセンター", "0", "1", 42, 8, 3, 0, 41, 0, 41], ["1951_部門1_1便", "1951", "熊谷チルドセンター", "1", "1", 42, 17, 3, 0, 12, 80, 92], ["1951_部門1_2便", "1951", "熊谷チルドセンター", "1", "2", 42, 13, 3, 0, 0, 33, 33], ["1951_部門2_1便", "1951", "熊谷チルドセンター", "2", "1", 42, 42, 3, 477, 208, 27, 712], ["1951_部門2_2便", "1951", "熊谷チルドセンター", "2", "2", 42, 42, 3, 236, 0, 6, 242], ["1952_部門0_1便", "1952", "草加チルドセンター", "0", "1", 39, 14, 3, 0, 55, 0, 55], ["1952_部門1_1便", "1952", "草加チルドセンター", "1", "1", 39, 18, 3, 0, 0, 118, 118], ["1952_部門1_2便", "1952", "草加チルドセンター", "1", "2", 39, 8, 3, 0, 0, 19, 19], ["1952_部門2_1便", "1952", "草加チルドセンター", "2", "1", 39, 38, 3, 24, 143, 49, 216], ["1952_部門2_2便", "1952", "草加チルドセンター", "2", "2", 39, 36, 3, 39, 0, 26, 65], ["1991_部門0_1便", "1991", "狭山チルドセンター", "0", "1", 46, 19, 4, 0, 96, 0, 96], ["1991_部門1_1便", "1991", "狭山チルドセンター", "1", "1", 46, 24, 4, 0, 4, 117, 121], ["1991_部門1_2便", "1991", "狭山チルドセンター", "1", "2", 46, 23, 4, 0, 0, 63, 63], ["1991_部門2_1便", "1991", "狭山チルドセンター", "2", "1", 46, 46, 4, 23, 238, 65, 326], ["1991_部門2_2便", "1991", "狭山チルドセンター", "2", "2", 46, 46, 4, 51, 0, 41, 92], ["1992_部門0_1便", "1992", "横浜チルドセンター", "0", "1", 19, 7, 3, 0, 29, 0, 29], ["1992_部門1_1便", "1992", "横浜チルドセンター", "1", "1", 19, 8, 3, 0, 4, 21, 25], ["1992_部門1_2便", "1992", "横浜チルドセンター", "1", "2", 19, 3, 3, 0, 0, 7, 7], ["1992_部門2_1便", "1992", "横浜チルドセンター", "2", "1", 19, 19, 3, 17, 125, 32, 174], ["1992_部門2_2便", "1992", "横浜チルドセンター", "2", "2", 19, 19, 3, 28, 0, 8, 36], ["1997_部門0_1便", "1997", "千葉チルドセンター", "0", "1", 34, 15, 3, 0, 63, 0, 63], ["1997_部門1_1便", "1997", "千葉チルドセンター", "1", "1", 34, 18, 3, 0, 16, 75, 91], ["1997_部門1_2便", "1997", "千葉チルドセンター", "1", "2", 34, 7, 3, 0, 0, 17, 17], ["1997_部門2_1便", "1997", "千葉チルドセンター", "2", "1", 34, 34, 3, 231, 152, 56, 439], ["1997_部門2_2便", "1997", "千葉チルドセンター", "2", "2", 34, 34, 3, 129, 0, 21, 150], ["1998_部門0_1便", "1998", "伊勢崎チルドセンター", "0", "1", 27, 9, 3, 0, 39, 0, 39], ["1998_部門1_1便", "1998", "伊勢崎チルドセンター", "1", "1", 27, 13, 3, 0, 4, 66, 70], ["1998_部門1_2便", "1998", "伊勢崎チルドセンター", "1", "2", 27, 6, 3, 0, 0, 17, 17], ["1998_部門2_1便", "1998", "伊勢崎チルドセンター", "2", "1", 27, 27, 3, 21, 105, 30, 156], ["1998_部門2_2便", "1998", "伊勢崎チルドセンター", "2", "2", 27, 27, 3, 27, 0, 22, 49]], "centers": [["1951", "熊谷チルドセンター", "熊谷", null, null, 1], ["1952", "草加チルドセンター", "草加", null, null, 1], ["1991", "狭山チルドセンター", "狭山", null, null, 1], ["1992", "横浜チルドセンター", "横浜", null, null, 1], ["1997", "千葉チルドセンター", "千葉", null, null, 1], ["1998", "伊勢崎チルドセンター", "伊勢崎", null, null, 1]], "stores": [["1991", "1011", "011", "高麗", 1, 1], ["1991", "1014", "014", "所沢", 2, 1], ["1991", "1026", "026", "東所", 3, 1], ["1991", "1043", "043", "狭山", 4, 1], ["1991", "1046", "046", "川島", 5, 1], ["1991", "1047", "047", "富士", 6, 1], ["1991", "1050", "050", "入間", 7, 1], ["1991", "1071", "071", "川越", 8, 1], ["1991", "1073", "073", "入間", 9, 1], ["1991", "1077", "077", "北入", 10, 1], ["1991", "1083", "083", "所沢", 11, 1], ["1991", "1087", "087", "入曽", 12, 1], ["1991", "1088", "088", "川越", 13, 1], ["1991", "1102", "102", "所沢", 14, 1], ["1991", "1107", "107", "上福", 15, 1], ["1991", "1109", "109", "三芳", 16, 1], ["1991", "1110", "110", "上福", 17, 1], ["1991", "1119", "119", "川越", 18, 1], ["1991", "1129", "129", "新座", 19, 1], ["1991", "1130", "130", "所沢", 20, 1], ["1991", "1132", "132", "青梅", 21, 1], ["1991", "1138", "138", "八王", 22, 1], ["1991", "1143", "143", "立川", 23, 1], ["1991", "1147", "147", "川越", 24, 1], ["1991", "1149", "149", "小平", 25, 1], ["1991", "1152", "152", "新座", 26, 1], ["1991", "1154", "154", "東大", 27, 1], ["1991", "1155", "155", "西武", 28, 1], ["1991", "1156", "156", "志木", 29, 1], ["1991", "1169", "169", "志木", 30, 1], ["1991", "1171", "171", "川越", 31, 1], ["1991", "1172", "172", "らら", 32, 1], ["1991", "1174", "174", "朝霞", 33, 1], ["1991", "1186", "186", "日野", 34, 1], ["1991", "1196", "196", "川越", 35, 1], ["1991", "1199", "199", "東久", 36, 1], ["1991", "1201", "201", "所沢", 37, 1], ["1991", "1209", "209", "川越", 38, 1], ["1991", "1211", "211", "ふじ", 39, 1], ["1991", "1213", "213", "川越", 40, 1], ["1991", "1217", "217", "八王", 41, 1], ["1991", "1225", "225", "東大", 42, 1], ["1991", "1233", "233", "杉並", 43, 1], ["1991", "1238", "238", "福生", 44, 1], ["1991", "1242", "242", "まる", 45, 1], ["1991", "1243", "243", "八王", 46, 1], ["1998", "1051", "051", "中之条", 1, 1], ["1998", "1052", "052", "足　利", 2, 1], ["1998", "1055", "055", "高崎井野", 3, 1], ["1998", "1058", "058", "羽生", 4, 1], ["1998", "1060", "060", "佐野浅沼", 5, 1], ["1998", "1064", "064", "前橋関根", 6, 1], ["1998", "1065", "065", "安　中", 7, 1], ["1998", "1070", "070", "前橋六供", 8, 1], ["1998", "1072", "072", "野　木", 9, 1], ["1998", "1081", "081", "足利八幡", 10, 1], ["1998", "1093", "093", "富　岡", 11, 1], ["1998", "1098", "098", "足利大前", 12, 1], ["1998", "1106", "106", "桐生相生", 13, 1], ["1998", "1116", "116", "古河松並", 14, 1], ["1998", "1118", "118", "太田小舞木", 15, 1], ["1998", "1126", "126", "高崎飯塚", 16, 1], ["1998", "1127", "127", "高崎高関", 17, 1], ["1998", "1128", "128", "前橋日吉", 18, 1], ["1998", "1133", "133", "桐生境野", 19, 1], ["1998", "1159", "159", "前橋箱田", 20, 1], ["1998", "1183", "183", "藤岡", 21, 1], ["1998", "1185", "185", "館林AM", 22, 1], ["1998", "1200", "200", "スマｰク伊勢崎", 23, 1], ["1998", "1204", "204", "古河大堤", 24, 1], ["1998", "1218", "218", "加須", 25, 1], ["1998", "1219", "219", "ﾄﾅﾘｴ宇都宮", 26, 1], ["1998", "1230", "230", "渋川", 27, 1]], "products": [["4999999999994", "マスタ未登録テスト商品", "", null, null, null], ["01502158", "花丸家　個食鍋セット", "花丸家　個食鍋セット", 1, 4, 1], ["01001221", "ﾜｶﾄﾞﾘﾄｲﾛﾄﾞﾘﾔｻｲﾉﾄﾏﾄﾁｰ", "ﾜｶﾄﾞﾘﾄｲﾛﾄﾞﾘﾔｻｲﾉﾄﾏﾄﾁｰ", 1, 2, 1], ["01000039", "ロースト北京ダック", "ロースト北京ダック", 1, 4, 1], ["01000853", "ﾛｰｽﾄﾎﾟｰｸｿｰｽ 20ｸﾞﾗﾑ*2", "ﾛｰｽﾄﾎﾟｰｸｿｰｽ 20ｸﾞﾗﾑ*2", 1, 1, 1], ["01000861", "ﾛｰｽﾄﾋﾞｰﾌｿｰｽ 20ｸﾞﾗﾑ*5", "ﾛｰｽﾄﾋﾞｰﾌｿｰｽ 20ｸﾞﾗﾑ*5", 1, 1, 1], ["01909630", "ﾛｰｽﾄﾋﾞｰﾌｻﾗﾀﾞ1ｾﾂﾄ", "ﾛｰｽﾄﾋﾞｰﾌｻﾗﾀﾞ1ｾﾂﾄ", 1, 2, 1], ["01307967", "ｱｳﾄP ｺｸｻﾝｺｳﾐﾄﾞﾘｽﾍﾟｱﾘ", "ｱｳﾄP ｺｸｻﾝｺｳﾐﾄﾞﾘｽﾍﾟｱﾘ", 1, 3, 1], ["0400001005569", "ｸｷ ｱｳﾄP ｺｸｻﾝﾌﾞﾀｶﾀﾛｰｽ", "ｸｷ ｱｳﾄP ｺｸｻﾝﾌﾞﾀｶﾀﾛｰｽ", 1, 3, null], ["4580245334321", "ﾛﾙﾃｲｰﾆ ﾌﾟﾚｰﾝ 170G", "ﾛﾙﾃｲｰﾆ ﾌﾟﾚｰﾝ 170G", 10, 1, 2], ["01813005", "ｹﾞﾝｴﾝｱﾝﾄﾞﾄｳｼﾂｾﾞﾛｼﾖﾙﾀ", "ｹﾞﾝｴﾝｱﾝﾄﾞﾄｳｼﾂｾﾞﾛｼﾖﾙﾀ", 10, 3, 2], ["0400001212301", "ｱｳﾄP ｺｸｻﾝﾌﾞﾀﾓﾓｳｽｷﾞﾘ", "ｱｳﾄP ｺｸｻﾝﾌﾞﾀﾓﾓｳｽｷﾞﾘ", 1, 3, 1], ["000285946", "豪州産冷凍牛挽材（分割）", "ｺﾞｳｼﾕｳｻﾝﾚｲﾄｳｷﾞﾕｳﾋｷｻﾞｲ(ﾌﾞﾝ", 1, 3, null], ["4580363021028", "ﾄﾘﾆｸﾄﾔｻｲﾉｸﾛｽﾞｱﾝｶｹｲﾀﾒ", "ﾄﾘﾆｸﾄﾔｻｲﾉｸﾛｽﾞｱﾝｶｹｲﾀﾒ", 4, 3, null], ["0400001302804", "ｺｸｻﾝｺｳﾐﾄﾞﾘﾑﾈﾋｷｻﾞｲﾚｲﾄ", "ｺｸｻﾝｺｳﾐﾄﾞﾘﾑﾈﾋｷｻﾞｲﾚｲﾄ", 1, 1, 1], ["0400001011232", "ｱｳﾄP ﾄﾘ･ﾌﾞﾀﾋｷﾆｸ", "ｱｳﾄP ﾄﾘ･ﾌﾞﾀﾋｷﾆｸ", 1, 3, null], ["0400001005446", "ｸｷ ｱｳﾄP ｺｸｻﾝﾌﾞﾀﾓﾓｷﾘｵ", "ｸｷ ｱｳﾄP ｺｸｻﾝﾌﾞﾀﾓﾓｷﾘｵ", 1, 3, null], ["01290150", "ｺｸｻﾝﾌﾞﾀﾋﾚ ｹｰｽ10ﾎﾝｲﾘ", "ｺｸｻﾝﾌﾞﾀﾋﾚ ｹｰｽ10ﾎﾝｲﾘ", 1, 1, 1], ["4580363021042", "ｺﾁｼﾞﾔﾝﾉｳﾏｶﾗｲﾀﾒ 440G", "ｺﾁｼﾞﾔﾝﾉｳﾏｶﾗｲﾀﾒ 440G", 4, 3, null], ["01907859", "ﾌﾟﾗｲﾑﾗﾝﾄﾞﾛｰｽﾄﾋﾞｰﾌｻﾗﾀ", "ﾌﾟﾗｲﾑﾗﾝﾄﾞﾛｰｽﾄﾋﾞｰﾌｻﾗﾀ", 1, 2, 1], ["4580399502942", "ﾊﾅﾏｷｷﾞﾝｶﾞｺｳﾎﾞｳｼﾞﾕｸｾｲ     ", "はなまき銀河工房熟成ベーコン５０ｇ　　　", 10, 3, null]], "prodTotal": 1009};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const CNAME = Object.fromEntries(D.centers.map(c => [c[0], c]));
+CNAME["1999"] = ["1999", "本庄チルドセンター", "本庄", "", "", 1];
+const BUMON = {"0": "", "1": "", "2": "精肉"};
+const NIS = {1: "ダンボール", 2: "自社コンテナ", 3: "トート", 4: "載せない"};
+const NG_FORM = "1998_部門2_1便";
+const kyaku = {"1998_部門2_1便|1055": 2, "1998_部門2_1便|1128": 1, "1998_部門1_1便|1051": 1};
+
+/* ---------- ナビ ---------- */
+function go(id){
+  document.querySelectorAll("section.screen").forEach(s => s.classList.toggle("on", s.id === id));
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.s === id));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("#nav button").forEach(b => b.onclick = () => go(b.dataset.s));
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+$("#tgNotes").onchange = e => document.body.classList.toggle("notes", e.target.checked);
+
+/* ---------- 個数表データ ---------- */
+const storesOf = c => D.stores.filter(s => s[0] === c && s[5] == 1).map(s => ({code: s[1], no: s[2], name: s[3]}));
+function formData(key){
+  const [c] = key.split("_");
+  const rows = D.forms[key] || [];
+  const byNo = Object.fromEntries(rows.map(r => [r[0], r]));
+  return storesOf(c).map(s => {
+    const r = byNo[s.no] || [s.no, s.name, 0, 0, 0];
+    const k = kyaku[key + "|" + s.code] || 0;
+    const q = [r[2], r[3], r[4]];
+    return {...s, q, k, tot: q[0] + q[1] + q[2] + k};
+  });
+}
+const parseKey = k => { const m = k.match(/^(\d+)_部門(\d+)_(\d)便$/); return {c: m[1], b: m[2], n: m[3]}; };
+const nf = v => v ? v.toLocaleString() : "";
+
+/* ---------- G-03 ---------- */
+const keys = Object.keys(D.forms);
+function fillSel(sel, vals, labels){ sel.innerHTML = vals.map((v, i) => `<option value="${v}">${esc(labels[i])}</option>`).join(""); }
+const selC = $("#selC"), selB = $("#selB"), selN = $("#selN");
+const cs = [...new Set(keys.map(k => parseKey(k).c))];
+fillSel(selC, cs, cs.map(c => `${c} ${CNAME[c][1]}`));
+function refreshB(){
+  const bs = [...new Set(keys.filter(k => parseKey(k).c === selC.value).map(k => parseKey(k).b))];
+  const cur = selB.value; fillSel(selB, bs, bs.map(b => `${b} ${BUMON[b] || "（部門名未設定）"}`));
+  if (bs.includes(cur)) selB.value = cur; else if (bs.includes("2")) selB.value = "2";
+  refreshN();
+}
+function refreshN(){
+  const ns = keys.filter(k => { const p = parseKey(k); return p.c === selC.value && p.b === selB.value; }).map(k => parseKey(k).n);
+  const cur = selN.value; fillSel(selN, ns, ns.map(n => n + "便"));
+  if (ns.includes(cur)) selN.value = cur;
+  renderG03();
+}
+selC.onchange = refreshB; selB.onchange = refreshN; selN.onchange = renderG03;
+const curKey = () => `${selC.value}_部門${selB.value}_${selN.value}便`;
+function renderG03(){
+  const key = curKey(), rows = formData(key);
+  $("#g03title").textContent = `${CNAME[selC.value][1]}　部門 ${selB.value}${BUMON[selB.value] ? "（" + BUMON[selB.value] + "）" : ""}　${selN.value}便　（${rows.length}店舗）`;
+  $("#g03warn").innerHTML = key === NG_FORM
+    ? `<div class="alert err"><b>この個数表は印刷できません</b><div class="grow">要メンテの商品 1件（4999999999994 マスタ未登録テスト商品）、未登録の店舗 1件（1299 新店）があります。</div><button class="btn" data-go2="g05">商品マスタへ</button><button class="btn" data-go2="g06">店舗マスタへ</button></div>` : "";
+  document.querySelectorAll("[data-go2]").forEach(b => b.onclick = () => go(b.dataset.go2));
+  const ncol = Math.max(3, Math.ceil(rows.length / 15));
+  let html = "";
+  for (let c = 0; c < ncol; c++){
+    html += `<table class="kgrid"><thead><tr><th rowspan="2">店番</th><th rowspan="2">店舗名</th><th rowspan="2" class="dark">個口<br>数計</th><th>荷姿1</th><th>荷姿2</th><th>荷姿3</th><th>客注</th></tr><tr><th>ダンボール</th><th>自社<br>コンテナ</th><th>トート</th><th>（手入力）</th></tr></thead><tbody>`;
+    for (let i = 0; i < 15; i++){
+      const r = rows[c * 15 + i];
+      if (!r){ html += `<tr class="empty"><td class="no"></td><td class="nm"></td><td class="tot"></td><td class="q"></td><td class="q"></td><td class="q"></td><td class="q"></td></tr>`; continue; }
+      html += `<tr><td class="no">${esc(r.no)}</td><td class="nm">${esc(r.name)}</td><td class="tot" data-t="${r.code}">${nf(r.tot)}</td><td class="q">${nf(r.q[0])}</td><td class="q">${nf(r.q[1])}</td><td class="q">${nf(r.q[2])}</td><td class="kc"><input inputmode="numeric" data-s="${r.code}" value="${r.k || ""}"></td></tr>`;
+    }
+    html += `</tbody></table>`;
+  }
+  $("#ksheet").innerHTML = html;
+  document.querySelectorAll("#ksheet input").forEach(inp => inp.oninput = () => {
+    inp.value = inp.value.replace(/[^0-9]/g, "");
+    const v = parseInt(inp.value || "0", 10);
+    if (v) kyaku[key + "|" + inp.dataset.s] = v; else delete kyaku[key + "|" + inp.dataset.s];
+    const r = formData(key).find(x => x.code === inp.dataset.s);
+    document.querySelector(`#ksheet [data-t="${r.code}"]`).textContent = nf(r.tot);
+    renderTotals(key);
+  });
+  renderTotals(key);
+}
+function renderTotals(key){
+  const rows = formData(key);
+  const t = [0, 0, 0, 0, 0];
+  rows.forEach(r => { t[0] += r.tot; t[1] += r.q[0]; t[2] += r.q[1]; t[3] += r.q[2]; t[4] += r.k; });
+  $("#ktotals").innerHTML = `<span>個口数計 <b>${t[0]}</b></span><span>ダンボール <b>${t[1]}</b></span><span>自社コンテナ <b>${t[2]}</b></span><span>トート <b>${t[3]}</b></span><span>客注 <b>${t[4]}</b></span>`;
+}
+$("#btnPrev3").onclick = () => openPreview([curKey()]);
+selC.value = "1998"; refreshB();
+
+/* ---------- 印刷用の個数表 ---------- */
+const WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const DATE = "西暦2026年12月1日(" + WD[new Date(2026, 11, 1).getDay()] + ")";
+const sheetsByCenter = {};
+const plistRows = D.summary.map(s => ({key: s[0], c: s[1], b: s[3], n: s[4], st: s[5], q: [s[8], s[9], s[10]], tot: s[11]}));
+plistRows.push({key: "1999_部門2_1便", c: "1999", b: "2", n: "1", st: 5, q: [0, 0, 0], tot: 0, ng: "センター・店舗が未登録"});
+plistRows.push({key: "1999_部門2_2便", c: "1999", b: "2", n: "2", st: 5, q: [0, 0, 0], tot: 0, ng: "センター・店舗が未登録"});
+plistRows.forEach(r => { if (r.key === NG_FORM) r.ng = "要メンテ商品 1件・未登録店舗 1件"; });
+plistRows.sort((a, b) => (a.c + a.b + a.n).localeCompare(b.c + b.b + b.n));
+plistRows.forEach(r => { (sheetsByCenter[r.c] ||= []).push(r.key); });
+const tooshi = key => { const c = key.split("_")[0], l = sheetsByCenter[c]; return [l.indexOf(key) + 1, l.length]; };
+
+function sheetHTML(key){
+  const p = parseKey(key), rows = formData(key), cen = CNAME[p.c];
+  const ncol = Math.max(3, Math.ceil(rows.length / 15));
+  const [ti, tn] = tooshi(key);
+  const code = "011517".split("").map(d => `<div>${d}</div>`).join("");
+  const t = [0, 0, 0, 0, 0];
+  rows.forEach(r => { t[0] += r.tot; t[1] += r.q[0]; t[2] += r.q[1]; t[3] += r.q[2]; t[4] += r.k; });
+  const w = ncol === 3 ? {no: 10, nm: 18, v: 12.6} : {no: 8, nm: 14, v: 9};
+  const tw = w.no + w.nm + w.v * 5;
+  let body = "";
+  for (let c = 0; c < ncol; c++){
+    const last = c === ncol - 1;
+    body += `<table class="f" style="width:${tw}mm"><colgroup><col style="width:${w.no}mm"><col style="width:${w.nm}mm">${`<col style="width:${w.v}mm">`.repeat(5)}</colgroup>
+      <tr><th rowspan="2">店番</th><th rowspan="2">店舗名</th><th rowspan="2" class="kt">個口数計</th><th>荷姿1</th><th>荷姿2</th><th>荷姿3</th><th>客注</th></tr>
+      <tr><th>ダンボール</th><th>自社コンテナ</th><th>トート</th><th>(　　　)</th></tr>`;
+    for (let i = 0; i < 15; i++){
+      const r = rows[c * 15 + i];
+      body += r ? `<tr><td class="no">${esc(r.no)}</td><td class="nm">${esc(r.name)}</td><td>${nf(r.tot)}</td><td>${nf(r.q[0])}</td><td>${nf(r.q[1])}</td><td>${nf(r.q[2])}</td><td>${nf(r.k)}</td></tr>`
+                : `<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+    }
+    body += last ? `<tr class="sm"><td class="lb" colspan="2">合計</td><td>${t[0]}</td><td>${t[1]}</td><td>${t[2]}</td><td>${t[3]}</td><td>${t[4] || ""}</td></tr>` : "";
+    body += `</table>`;
+  }
+  return `<div class="sheet ${ncol > 3 ? "c4" : ""}">
+    <div class="hd">
+      <div>
+        <div class="lbl" style="width:66mm">取引先コード</div><div class="code">${code}</div>
+        <div class="small" style="margin-top:2mm">お取引先名</div>
+        <div class="tori">マルイチ産商　長野広域販売部</div>
+        <div class="bumon"><div>部門</div><div>${esc(BUMON[p.b])}</div></div>
+        <div class="note-s">※日配部門のお取引先は、洋日配・和日配を明記願います。</div>
+        <div class="shiwake"><div>仕分<br>区分</div><div>ソータ１</div><div>ソータ２</div><div>アソート</div><div>テオロシ</div></div>
+        <div class="note-s">※該当する『仕分区分』に○を記入して下さい。　※複数仕分区分の選択は不可です</div>
+      </div>
+      <div class="mid">
+        <div class="ln"><span>TEL</span><span></span></div>
+        <div class="ln"><span>FAX</span><span></span></div>
+        <div class="ln"><span>ご担当者</span><span></span></div>
+        <div class="ln"><span>緊急連絡先</span><span></span></div>
+      </div>
+      <div class="rt">
+        <div class="top"><div class="ryaku"><div>${esc(cen[2])}</div></div><div class="sign"><div>検品者サイン</div><div>事務検収印</div><i></i><i></i></div></div>
+        <div class="date"><div class="d1">店納品日<b>${DATE}</b></div><div class="bin">${p.n}便</div><div class="te">手書き伝票<b>枚</b></div></div>
+        <div class="tooshi"><span>通し枚数</span><span>${ti}　／　${tn}</span><span>枚</span></div>
+      </div>
+    </div>
+    <div class="body">${body}</div>
+    <div class="ft"><div><div class="note1">※詰合せの荷姿形態が違う場合は、必ず別の列にご記入ください。</div><div class="n1">※取引先コード・部門・仕分区分が異なる場合は必ず用紙を分けて記入して下さい。</div></div>
+      <div class="cn">○株式会社Y　${esc(cen[1])}<br>tel：${esc(cen[3] || "")}　　fax：${esc(cen[4] || "")}</div></div>
+  </div>`;
+}
+function openPreview(list){
+  const ok = list.filter(k => D.forms[k]);
+  $("#pages").innerHTML = ok.map(sheetHTML).join("");
+  $("#ovInfo").textContent = `${ok.length}枚` + (ok.length < list.length ? `（このモックでは、サンプルのある ${ok.length}枚だけ表示しています）` : "");
+  $("#ov").classList.add("on");
+}
+$("#ovClose").onclick = () => $("#ov").classList.remove("on");
+
+/* ---------- G-04 ---------- */
+const checked = new Set(plistRows.filter(r => !r.ng && r.c === "1998").map(r => r.key));
+const selPC = $("#selPC");
+selPC.innerHTML += Object.keys(sheetsByCenter).map(c => `<option value="${c}">${c} ${CNAME[c][1]}</option>`).join("");
+selPC.onchange = renderPlist;
+function renderPlist(){
+  const rows = plistRows.filter(r => !selPC.value || r.c === selPC.value);
+  $("#plist tbody").innerHTML = rows.map(r => {
+    const [ti, tn] = tooshi(r.key);
+    return `<tr class="${r.ng ? "unreg" : ""}"><td><input type="checkbox" data-k="${r.key}" ${checked.has(r.key) ? "checked" : ""} ${r.ng ? "disabled" : ""}></td>
+      <td>${r.c} ${esc(CNAME[r.c][1])}</td><td>${r.b} ${esc(BUMON[r.b] || "")}</td><td>${r.n}便</td><td class="num">${ti} / ${tn}</td><td class="num">${r.st}</td>
+      <td class="num">${r.ng ? "" : r.q[0]}</td><td class="num">${r.ng ? "" : r.q[1]}</td><td class="num">${r.ng ? "" : r.q[2]}</td><td class="num"><b>${r.ng ? "" : r.tot}</b></td>
+      <td>${r.ng ? `<span class="tag ng">印刷不可</span> <span class="muted">${esc(r.ng)}</span>` : `<span class="tag ok">印刷可</span>`}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#plist input").forEach(cb => cb.onchange = () => { cb.checked ? checked.add(cb.dataset.k) : checked.delete(cb.dataset.k); count(); });
+  count();
+}
+function count(){ $("#selCount").textContent = `${checked.size}枚を選択中（全${plistRows.length}枚、うち印刷不可 ${plistRows.filter(r => r.ng).length}枚）`; }
+$("#btnAll").onclick = () => { plistRows.filter(r => !r.ng && (!selPC.value || r.c === selPC.value)).forEach(r => checked.add(r.key)); renderPlist(); };
+$("#btnNone").onclick = () => { checked.clear(); renderPlist(); };
+$("#btnPrev").onclick = () => openPreview(plistRows.filter(r => checked.has(r.key)).map(r => r.key));
+renderPlist();
+
+/* ---------- G-05 ---------- */
+const prods = D.products.map((p, i) => ({code: p[0], name: p[1], kana: p[2] || "", unit: p[3], ni: p[4], bin: p[5], mainte: i === 0}));
+function renderProds(){
+  const q = $("#pq").value.trim(), only = $("#pm").checked;
+  const list = prods.filter(p => (!only || p.mainte) && (!q || (p.code + p.name + p.kana).includes(q)));
+  $("#ptbl tbody").innerHTML = list.map(p => `<tr class="${p.mainte ? "mainte" : ""}" data-c="${p.code}"><td>${p.code}</td><td>${esc(p.name)}</td><td class="num">${p.unit ?? ""}</td><td>${p.ni ? p.ni + ": " + NIS[p.ni] : ""}</td><td>${p.bin ? p.bin + "便" : ""}</td><td>${p.mainte ? '<span class="tag wn">要メンテ</span>' : ""}</td></tr>`).join("");
+  $("#pcount").textContent = list.length;
+  document.querySelectorAll("#ptbl tbody tr").forEach(tr => tr.onclick = () => selProd(tr.dataset.c));
+}
+function selProd(code){
+  const p = prods.find(x => x.code === code);
+  document.querySelectorAll("#ptbl tbody tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.c === code));
+  $("#pf_code").value = p.code; $("#pf_name").value = p.name; $("#pf_kana").value = p.kana;
+  $("#pf_unit").value = p.unit ?? ""; $("#pf_ni").value = p.ni ?? ""; $("#pf_bin").value = p.bin ?? "";
+}
+$("#pq").oninput = renderProds; $("#pm").onchange = renderProds;
+renderProds(); selProd(prods[0].code);
+
+/* ---------- G-06 ---------- */
+const selSC = $("#selSC");
+selSC.innerHTML = ["1998", "1991"].map(c => `<option value="${c}">${c} ${CNAME[c][1]}</option>`).join("");
+function renderStores(){
+  const c = selSC.value;
+  const list = D.stores.filter(s => s[0] === c).map(s => ({c, code: s[1], no: s[2], name: s[3], on: s[5]}));
+  if (c === "1998") list.push({c, code: "1299", no: "299", name: "新店", on: 1, unreg: true});
+  list.sort((a, b) => a.code.localeCompare(b.code));
+  let pos = 0;
+  $("#stbl tbody").innerHTML = list.map(s => {
+    const where = s.unreg ? "" : `${Math.floor(pos / 15) + 1}列目 ${pos % 15 + 1}行目`;
+    if (!s.unreg) pos++;
+    return `<tr class="${s.unreg ? "unreg" : ""}" data-c="${s.code}"><td>${s.code}</td><td>${s.no}</td><td>${esc(s.name)}</td><td>${s.unreg ? '<span class="tag ng">未登録</span>' : "有効"}</td><td>${where}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#stbl tbody tr").forEach(tr => tr.onclick = () => {
+    const s = list.find(x => x.code === tr.dataset.c);
+    document.querySelectorAll("#stbl tbody tr").forEach(t => t.classList.toggle("sel", t === tr));
+    $("#sedit_t").textContent = s.unreg ? "店舗の登録（CSVから検出）" : "店舗の修正";
+    $("#sf_c").value = `${c} ${CNAME[c][1]}`; $("#sf_code").value = s.code; $("#sf_no").value = s.no; $("#sf_name").value = s.name; $("#sf_on").value = "1";
+  });
+  const first = document.querySelector("#stbl tbody tr.unreg") || document.querySelector("#stbl tbody tr");
+  first && first.click();
+}
+selSC.onchange = renderStores; renderStores();
+
+/* ---------- G-07 ---------- */
+function renderCenters(){
+  const list = D.centers.map(c => ({code: c[0], name: c[1], r: c[2], tel: c[3] || "", fax: c[4] || "", n: D.summary.length ? null : 0}));
+  const cnt = {"1951": 42, "1952": 39, "1991": 46, "1992": 19, "1997": 34, "1998": 27};
+  list.push({code: "1999", name: "本庄チルドセンター", r: "本庄", tel: "", fax: "", unreg: true});
+  $("#ctbl tbody").innerHTML = list.map(c => `<tr class="${c.unreg ? "unreg" : ""}" data-c="${c.code}"><td>${c.code}</td><td>${esc(c.name)}</td><td>${esc(c.r)}</td><td>${c.tel}</td><td>${c.fax}</td><td class="num">${c.unreg ? "（5）" : cnt[c.code]}</td><td>${c.unreg ? '<span class="tag ng">未登録</span>' : '<span class="tag ok">有効</span>'}</td></tr>`).join("");
+  document.querySelectorAll("#ctbl tbody tr").forEach(tr => tr.onclick = () => {
+    const c = list.find(x => x.code === tr.dataset.c);
+    document.querySelectorAll("#ctbl tbody tr").forEach(t => t.classList.toggle("sel", t === tr));
+    $("#cedit_t").textContent = c.unreg ? "センターの登録（CSVから検出）" : "センターの修正";
+    $("#cf_code").value = c.code; $("#cf_name").value = c.name; $("#cf_r").value = c.r; $("#cf_tel").value = c.tel; $("#cf_fax").value = c.fax;
+  });
+  document.querySelector("#ctbl tbody tr.unreg").click();
+}
+renderCenters();
+
+/* URLの #g04 などで画面を開く */
+if (location.hash && document.getElementById(location.hash.slice(1))) go(location.hash.slice(1));
+</script>
+</body>
+</html>
