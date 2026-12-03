@@ -1,9 +1,11 @@
 /* 受入テスト（開発用）。ブラウザ（Chromium）で 納品個数表作成.html を開き、実際のファイルで操作する。
-   使い方: node app/test/e2e.js <商品マスタExcelのパス> [出力フォルダ]
-   必要なもの: Node.js と Playwright（開発PCのみ。利用者のPCには不要） */
+   データフォルダを選ぶ画面（OSのダイアログ）を操作するため、画面ありのブラウザを仮想ディスプレイで動かし、xdotool でキー操作する。
+   使い方: xvfb-run -a -s "-screen 0 1920x1200x24" node app/test/e2e.js <商品マスタExcelのパス> [出力フォルダ]
+   必要なもの: Node.js・Playwright・Xvfb・xdotool（開発PCのみ。利用者のPCには不要） */
 "use strict";
 const {chromium} = require("playwright");
 const fs = require("fs"), path = require("path"), os = require("os");
+const {execSync} = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
 const APP = "file://" + path.join(ROOT, "app", "納品個数表作成.html");
@@ -33,24 +35,54 @@ open(dst,'w',encoding='cp932',newline='').write('\\r\\n'.join(t))
 `, src, dst, edit]);
 }
 
-(async () => {
-  const browser = await chromium.launch();
-  const ctx = await browser.newContext({viewport: {width: 1440, height: 950}, acceptDownloads: true});
-  const page = await ctx.newPage();
-  const errors = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const key = (...k) => execSync(`xdotool key ${k.join(" ")}`);
+const SHARED = fs.mkdtempSync(path.join(os.tmpdir(), "shared-"));      // 共有のデータフォルダ（C:\Users\Public\Documents\… の代わり）
+const errors = [];
+
+/** Windowsユーザー1人分（Edgeのプロファイル1つ）の画面 */
+async function openUser(profileDir) {
+  const ctx = await chromium.launchPersistentContext(profileDir, {headless: false, viewport: {width: 1440, height: 900}, acceptDownloads: true});
+  const page = ctx.pages()[0] || await ctx.newPage();
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   page.on("dialog", d => d.accept());
-  // 日本語のファイル名をパスで渡すと選択されないことがあるため、中身とファイル名を渡す
-  const upload = (sel, file) => page.setInputFiles(sel, {name: path.basename(file), mimeType: "application/octet-stream", buffer: fs.readFileSync(file)});
-  // 保存ボタン（保存は非同期なので、結果のメッセージが出るまで待つ）
-  const submit = async () => { await page.evaluate(() => { S.msg = ""; }); await page.click("button[type=submit]"); await page.waitForFunction(() => S.msg !== ""); };
-  const nav = t => page.click(`#nav >> text=${t}`);
-  const ev = (fn, arg) => page.evaluate(fn, arg);
-  const shot = n => page.screenshot({path: path.join(OUT, n + ".png"), fullPage: true});
+  const u = {ctx, page,
+    ev: (fn, arg) => page.evaluate(fn, arg),
+    nav: t => page.click(`#nav >> text=${t}`),
+    shot: n => page.screenshot({path: path.join(OUT, n + ".png"), fullPage: true}),
+    // 日本語のファイル名をパスで渡すと選択されないことがあるため、中身とファイル名を渡す
+    upload: (sel, file) => page.setInputFiles(sel, {name: path.basename(file), mimeType: "application/octet-stream", buffer: fs.readFileSync(file)}),
+    // 保存ボタン（保存は非同期なので、結果のメッセージが出るまで待つ）
+    submit: async () => { await page.evaluate(() => { S.msg = ""; S.banner = ""; }); await page.click("button[type=submit]"); await page.waitForFunction(() => S.msg !== "" || S.banner !== ""); },
+    /** フォルダを選ぶダイアログでフォルダを選び、「許可する」 */
+    pickFolder: async (dir, button = "データフォルダを選ぶ") => {
+      await page.click(`button:has-text("${button}")`); await wait(1500);
+      key("ctrl+l"); await wait(200);
+      execSync(`xdotool type --delay 10 "${dir}/"`); await wait(200);
+      key("Return"); await wait(700);
+      key("alt+o"); await wait(1200);                    // 「開く」（フォルダーの選択）
+      key("Tab", "Return"); await wait(1200);            // 「このサイトにファイルの編集を許可しますか？」→ 許可する
+    },
+    allow: async () => { await page.click('button:has-text("データフォルダを開く")'); await wait(1200); key("Tab", "Return"); await wait(1200); },
+    ready: () => page.waitForFunction(() => S.gate === null, null, {timeout: 10000}),
+  };
+  return u;
+}
 
+(async () => {
+  const profA = fs.mkdtempSync(path.join(os.tmpdir(), "userA-"));
+  let A = await openUser(profA);
+  let {page, ev, nav, shot, upload, submit} = A;
   await page.goto(APP);
-  await page.waitForSelector("#nav button");
+
+  section("データフォルダ（1人目）");
+  await page.waitForSelector("text=データフォルダを選んでください");
+  ok(true, "初回はデータフォルダを選ぶ画面を表示");
+  await shot("00_データフォルダを選ぶ");
+  await A.pickFolder(SHARED);
+  await A.ready();
+  ok(fs.existsSync(path.join(SHARED, "masters.json")), "データフォルダに masters.json を作成");
 
   section("初期状態");
   ok(await page.locator("text=はじめに：初期設定").count() === 1, "マスタが空のとき初期設定の案内を表示");
@@ -105,9 +137,47 @@ open(dst,'w',encoding='cp932',newline='').write('\\r\\n'.join(t))
   const tooshi = await ev(() => [...forms().values()].filter(f => f.c === "1951").map(f => `${f.b}-${f.n}:${f.no}/${f.of}`).join(" "));
   ok(tooshi === "0-1:1/5 1-1:2/5 1-2:3/5 2-1:4/5 2-2:5/5", "熊谷: " + tooshi);
 
-  section("保存（画面を開き直してもデータが残る）");
-  await page.reload(); await page.waitForSelector("#nav button");
+  section("保存（データフォルダのファイル）");
+  ok(fs.existsSync(path.join(SHARED, "sales_20261201.json")), "売上データを sales_20261201.json に保存");
+  ok(JSON.parse(fs.readFileSync(path.join(SHARED, "masters.json"), "utf8")).products.length === np, "マスタを masters.json に保存");
+  await page.reload(); await A.ready();
   ok(await ev(() => M.products.size) === np && await ev(() => S.date) === "20261201" && await ev(() => M.stores.size) === 207, "再読み込み後もマスタと売上データが残る");
+
+  section("2人目（別のWindowsユーザー）");
+  const B = await openUser(fs.mkdtempSync(path.join(os.tmpdir(), "userB-")));
+  await B.page.goto(APP);
+  await B.page.waitForSelector("text=データフォルダを選んでください");
+  await B.pickFolder(SHARED);
+  await B.ready();
+  ok(await B.ev(() => M.products.size) === np && await B.ev(() => S.date) === "20261201", "同じフォルダを選ぶと、1人目と同じデータが見える");
+  const [p1, p2] = await ev(() => [...M.products.keys()].slice(0, 2));
+  await B.ev(async code => { M.products.get(code).name = "2人目が変更"; touch(); await saveMasters(); }, p1);
+  // 1人目は古いまま、別の商品を変更しようとする → 上書きせず、最新を読み込み直す
+  await nav("商品マスタ");
+  await page.fill("#pq", p2); await page.locator("tr.pick").first().click();
+  await page.fill("#f_name", "1人目が変更"); await submit();
+  ok(/同時にデータを変更していた/.test(await ev(() => S.banner)), "同時に変更したら、上書きせずにお知らせを表示");
+  ok(await ev(c => M.products.get(c).name, p1) === "2人目が変更" && await ev(c => M.products.get(c).name, p2) !== "1人目が変更", "2人目の変更を読み込み、1人目の操作は保存していない");
+  await shot("01_同時変更のお知らせ");
+  await page.locator("tr.pick").first().click();
+  await page.fill("#f_name", "1人目が変更"); await submit();
+  ok(await ev(c => M.products.get(c).name, p2) === "1人目が変更", "もう一度操作すると保存できる");
+  await B.ev(() => refreshIfChanged());
+  await B.page.waitForFunction(() => S.banner !== "");
+  ok(await B.ev(c => M.products.get(c).name, p2) === "1人目が変更", "2人目の画面に戻ると、1人目の変更を読み込む");
+  await B.ctx.close();
+  await page.fill("#pq", ""); await nav("メニュー");
+
+  section("Edgeを開き直す");
+  await A.ctx.close();
+  A = await openUser(profA);
+  ({page, ev, nav, shot, upload, submit} = A);
+  await page.goto(APP);
+  await page.waitForSelector("text=データフォルダを開きます");
+  ok(true, "前回のフォルダを覚えていて、「データフォルダを開く」だけを表示");
+  await shot("02_データフォルダを開く");
+  await A.allow(); await A.ready();
+  ok(await ev(() => M.products.size) === np && await ev(() => S.date) === "20261201", "許可するとデータを読み込む");
 
   section("客注の入力");
   await nav("確認・客注入力");
@@ -121,7 +191,7 @@ open(dst,'w',encoding='cp932',newline='').write('\\r\\n'.join(t))
   await first.fill("３a"); ok(await first.getAttribute("aria-invalid") === "true", "数字以外はエラー表示");
   await first.fill("3"); await page.waitForTimeout(400);
   await shot("03_確認・客注入力");
-  await page.reload(); await page.waitForSelector("#nav button");
+  await page.reload(); await A.ready();
   ok(await ev(() => Object.values(S.orders).reduce((a, b) => a + b, 0)) === 3, "再読み込み後も客注が残る");
 
   section("異常系CSV（同じ納品日の置き換え）");
@@ -181,10 +251,11 @@ open(dst,'w',encoding='cp932',newline='').write('\\r\\n'.join(t))
   section("3日分の保持");
   for (const d of ["20261202", "20261203", "20261204"]) {
     await upload("#csv", TD(`売上データ_テスト_伊勢崎のみ_${d}.csv`));
-    await page.waitForSelector("text=取込が完了しました");
+    await page.waitForFunction(d2 => S.lastImport?.date === d2 && !S.busy, d);
   }
   ok(await ev(() => Object.keys(S.data).sort().join()) === "20261202,20261203,20261204", "12/01 を自動削除し、12/02〜12/04 を保持");
   ok(await ev(() => Object.keys(S.orders).length) === 0, "12/01 の客注も削除");
+  ok(!fs.existsSync(path.join(SHARED, "sales_20261201.json")) && !fs.existsSync(path.join(SHARED, "orders_20261201.json")), "データフォルダからも 12/01 のファイルを削除");
   await upload("#csv", TD("売上データ_テスト_正常系_20261201.csv"));
   ok(await page.locator(".notice.danger", {hasText: "より古いため取り込めません"}).waitFor({timeout: 5000}).then(() => true, () => false), "保持期間より古い納品日は取り込まない");
 
@@ -194,7 +265,7 @@ open(dst,'w',encoding='cp932',newline='').write('\\r\\n'.join(t))
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("text=バックアップを書き出す")]);
   const bkFile = path.join(OUT, dl.suggestedFilename()); await dl.saveAs(bkFile);
   ok(/^nohin-kosuhyo_backup_\d{8}\.json$/.test(dl.suggestedFilename()) && await ev(() => S.meta.dirty) === false, "書き出し: " + dl.suggestedFilename());
-  await ev(async () => { M.products.delete("4999999999994"); await DB.write([{store: "products", del: "4999999999994"}]); });
+  await ev(async () => { M.products.delete("4999999999994"); touch(); await saveMasters(); });
   await upload("#restore", bkFile);
   ok(await ev(() => M.products.get("4999999999994")?.ni) === 3, "復元でマスタが元に戻る");
 
@@ -204,21 +275,50 @@ open(dst,'w',encoding='cp932',newline='').write('\\r\\n'.join(t))
   const nsel = await ev(() => S.sel.size);
   await page.click("text=/選択した \\d+枚をプレビュー/");
   await shot("06_印刷プレビュー");
-  await page.emulateMedia({media: "print"});
+  // PDF出力は画面なしのブラウザでしかできないため、同じデータを画面なしのブラウザに渡して出力する
+  const snap = await ev(() => ({doc: mastersDoc(), data: S.data, orders: S.orders, date: S.date, preview: S.preview}));
+  const hb = await chromium.launch();
+  const hp = await hb.newPage({viewport: {width: 1440, height: 900}});
+  await hp.goto(APP); await hp.waitForFunction(() => S.gate && S.gate !== "loading");
+  await hp.evaluate(s => { setMasters(s.doc); Object.assign(S, {data: s.data, orders: s.orders, date: s.date, preview: s.preview, gate: null}); touch(); go("preview"); }, snap);
+  await hp.emulateMedia({media: "print"});
   const pdf = path.join(OUT, "print.pdf");
-  await page.pdf({path: pdf, preferCSSPageSize: true, printBackground: true});
+  await hp.pdf({path: pdf, preferCSSPageSize: true, printBackground: true});
+  await hb.close();
   const txt = fs.readFileSync(pdf, "latin1");
   const pages = (txt.match(/\/Type\s*\/Page[^s]/g) || []).length;
   const box = (txt.match(/\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)/) || []).slice(1).map(Number);
   ok(pages === nsel, `PDF ${pages}ページ（選択 ${nsel}枚）`);
   ok(Math.abs(box[0] - 841.9) < 2 && Math.abs(box[1] - 595.3) < 2, `A4横（${box.join(" × ")} pt）`);
-  await page.emulateMedia({media: "screen"});
 
   section("画面");
   for (const [t, n] of [["メニュー", "07_メニュー"], ["印刷", "08_印刷一覧"], ["店舗マスタ", "09_店舗マスタ"], ["センターマスタ", "10_センターマスタ"], ["部門・自社情報", "11_部門・自社情報"], ["バックアップ", "12_バックアップ"]]) { await nav(t); await shot(n); }
 
+
+  section("v1.0 のデータを移す（ブラウザ内に保存していたデータ）");
+  const profC = fs.mkdtempSync(path.join(os.tmpdir(), "userC-"));
+  const C = await openUser(profC);
+  const legacyHtml = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "legacy-")), "legacy.html");
+  fs.writeFileSync(legacyHtml, `<!doctype html><meta charset="utf-8"><script>
+    const r = indexedDB.open("nohin-kosuhyo", 1);
+    r.onupgradeneeded = () => { const d = r.result; for (const [n, k] of Object.entries({products: "code", stores: "id", centers: "code", settings: "name", sales: "date", orders: "id"})) d.createObjectStore(n, {keyPath: k}); };
+    r.onsuccess = () => { const tx = r.result.transaction(["products", "centers", "settings"], "readwrite");
+      tx.objectStore("products").put({code: "12345678", name: "旧データの商品", kana: "", unit: 2, ni: 1, bin: null, mainte: false});
+      tx.objectStore("centers").put({code: "1951", name: "熊谷チルドセンター", short: "熊谷", tel: "", fax: "", active: true});
+      tx.objectStore("settings").put({name: "company", value: {code: "999999", name: "旧データの会社", tel: "", fax: "", person: "", urgent: ""}});
+      tx.oncomplete = () => { r.result.close(); document.title = "done"; }; };
+  </script>`);
+  await C.page.goto("file://" + legacyHtml); await C.page.waitForFunction(() => document.title === "done");
+  await C.page.goto(APP);
+  await C.page.waitForSelector("text=データフォルダを選んでください");
+  const NEW = fs.mkdtempSync(path.join(os.tmpdir(), "shared2-"));
+  await C.pickFolder(NEW); await C.ready();
+  ok(await C.ev(() => M.products.get("12345678")?.name) === "旧データの商品" && await C.ev(() => M.company.name) === "旧データの会社", "以前のデータを新しいデータフォルダに移す");
+  ok(JSON.parse(fs.readFileSync(path.join(NEW, "masters.json"), "utf8")).products.length === 1, "移したデータを masters.json に保存");
+  await C.ctx.close();
+
   ok(errors.length === 0, "ブラウザのエラーなし" + (errors.length ? "：" + errors.join(" | ") : ""));
-  await browser.close();
+  await A.ctx.close();
   console.log(`\n${failed ? `NG ${failed}件` : "すべて OK"}（画面とPDF: ${OUT}）`);
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

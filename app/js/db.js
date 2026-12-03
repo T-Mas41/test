@@ -1,10 +1,12 @@
-/* データの保存（ブラウザ内の IndexedDB）。サーバには送らない。 */
+/* ブラウザ内の保存領域（IndexedDB）。
+   v1.1 から、データ本体は共有のデータフォルダ（store.js）に保存する。
+   ここには「どのフォルダをデータフォルダにしたか」だけを、Windowsユーザーごとに覚えておく。
+   v1.0 でブラウザ内に保存していたデータは、データフォルダへ移すときに読み出す。 */
 "use strict";
 
 const DB = (() => {
-  const NAME = "nohin-kosuhyo", VERSION = 1;
-  /* 保存先：商品・店舗・センター・設定・売上データ（納品日ごと）・客注 */
-  const STORES = {products: "code", stores: "id", centers: "code", settings: "name", sales: "date", orders: "id"};
+  const NAME = "nohin-kosuhyo", VERSION = 2;
+  const LEGACY = {products: "code", stores: "id", centers: "code", settings: "name", sales: "date", orders: "id"};
   let db = null;
 
   function open() {
@@ -13,7 +15,7 @@ const DB = (() => {
       const req = indexedDB.open(NAME, VERSION);
       req.onupgradeneeded = () => {
         const d = req.result;
-        for (const [name, keyPath] of Object.entries(STORES)) if (!d.objectStoreNames.contains(name)) d.createObjectStore(name, {keyPath});
+        if (!d.objectStoreNames.contains("handles")) d.createObjectStore("handles");
       };
       req.onsuccess = () => { db = req.result; db.onversionchange = () => db.close(); resolve(); };
       req.onerror = () => reject(req.error || new Error("保存領域を開けませんでした。"));
@@ -21,42 +23,23 @@ const DB = (() => {
     });
   }
 
-  const done = tx => new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
+  const request = (store, mode, fn) => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, mode), req = fn(tx.objectStore(store));
+    tx.oncomplete = () => resolve(req.result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error("保存を中止しました。"));
   });
 
-  function getAll(store) {
-    return new Promise((resolve, reject) => {
-      const req = db.transaction(store).objectStore(store).getAll();
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  }
+  const getHandle = () => request("handles", "readonly", s => s.get("dataDir"));
+  const setHandle = h => request("handles", "readwrite", s => s.put(h, "dataDir"));
 
-  /**
-   * まとめて書く（1つのトランザクション）。
-   * ops: [{store, put: 値} | {store, del: キー} | {store, clear: true}]
-   */
-  function write(ops) {
-    if (!ops.length) return Promise.resolve();
-    const names = [...new Set(ops.map(o => o.store))];
-    const tx = db.transaction(names, "readwrite");
-    for (const o of ops) {
-      const st = tx.objectStore(o.store);
-      if (o.clear) st.clear();
-      else if ("del" in o) st.delete(o.del);
-      else st.put(o.put);
-    }
-    return done(tx);
-  }
-
-  async function loadAll() {
+  /** v1.0 でブラウザ内に保存したデータ。なければ null */
+  async function loadLegacy() {
+    if (!db.objectStoreNames.contains("products")) return null;
     const out = {};
-    for (const name of Object.keys(STORES)) out[name] = await getAll(name);
-    return out;
+    for (const name of Object.keys(LEGACY)) out[name] = db.objectStoreNames.contains(name) ? await request(name, "readonly", s => s.getAll()) : [];
+    return out.products.length || out.stores.length || out.centers.length || out.sales.length ? out : null;
   }
 
-  return {open, loadAll, write};
+  return {open, getHandle, setHandle, loadLegacy};
 })();

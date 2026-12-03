@@ -18,6 +18,7 @@ const S = {
   pq: "", pm: false, plimit: 200, pickP: null, // 商品マスタ
   sc: "", pickS: null, pickC: null,          // 店舗・センターマスタ
   xl: null, busy: false,
+  gate: "loading", gateMsg: "", banner: "", bannerKind: "",   // gate: データフォルダの準備（null = 使える）
 };
 
 const $ = s => document.querySelector(s);
@@ -34,16 +35,58 @@ const stats = (cells, four = false) => `<div class="statgrid ${four ? "four" : "
 const msgLine = () => `<p class="snack ${S.msgKind}" aria-live="polite">${esc(S.msg)}</p>`;
 const fileBtn = (label, id, accept, primary = false) => `<label class="btn ${primary ? "primary" : ""}" tabindex="0" role="button">${label}<input type="file" id="${id}" accept="${accept}" hidden></label>`;
 
-/* ================= 保存 ================= */
-async function persist(ops, masterChanged = true) {
-  if (masterChanged && !S.meta.dirty) { S.meta.dirty = true; ops = [...ops, {store: "settings", put: {name: "meta", value: S.meta}}]; }
-  try { await DB.write(ops); }
-  catch (e) { showFatal(`データを保存できませんでした（${e.message || e}）。画面を開き直してください。`); throw e; }
+/* ================= 保存（共有のデータフォルダ） ================= */
+const BANNER_CONFLICT = "ほかの人が同時にデータを変更していたため、最新の内容を読み込み直しました。お手数ですが、もう一度操作してください。";
+function mastersDoc() {
+  return {app: "nohin-kosuhyo", version: 2, savedAt: new Date().toISOString(),
+    products: [...M.products.values()], stores: [...M.stores.values()], centers: [...M.centers.values()],
+    bumon: M.bumon, company: M.company, customer: M.customer, meta: S.meta};
 }
-const putProduct = p => ({store: "products", put: p});
-const putStore = s => ({store: "stores", put: {id: `${s.c}|${s.s}`, ...s}});
-const putCenter = c => ({store: "centers", put: c});
-const putSetting = (name, value) => ({store: "settings", put: {name, value}});
+function setMasters(j) {
+  M.products = new Map((j?.products || []).map(p => [p.code, p]));
+  M.stores = new Map((j?.stores || []).map(({id, ...s}) => [`${s.c}|${s.s}`, {c: s.c, s: s.s, no: s.no, name: s.name, active: s.active !== false}]));
+  M.centers = new Map((j?.centers || []).map(c => [c.code, c]));
+  M.bumon = j?.bumon || {...DEFAULT_BUMON};
+  M.company = j?.company || {...DEFAULT_COMPANY};
+  M.customer = j?.customer ?? DEFAULT_CUSTOMER;
+}
+/** マスタ・設定を保存する。changed = マスタを変えた（バックアップを促す） */
+async function saveMasters(changed = true) {
+  if (changed) S.meta.dirty = true;
+  await Store.write("masters.json", mastersDoc());
+}
+const saveSales = date => Store.write(`sales_${date}.json`, S.data[date]);
+function saveOrders(date) {
+  const o = {};
+  for (const [k, v] of Object.entries(S.orders)) if (k.startsWith(date + "|")) o[k] = v;
+  return Store.write(`orders_${date}.json`, o);
+}
+async function dropDate(date) { await Store.remove(`sales_${date}.json`); await Store.remove(`orders_${date}.json`); }
+async function saveEverything() {
+  await saveMasters(false);
+  for (const d of Object.keys(S.data)) { await saveSales(d); await saveOrders(d); }
+}
+/** データフォルダから全部読み込む */
+async function loadAll() {
+  const all = await Store.readAll();
+  setMasters(all.masters);
+  S.meta = all.masters?.meta || {backedAt: null, dirty: false};
+  S.data = all.sales;
+  S.orders = {};
+  for (const o of Object.values(all.orders)) Object.assign(S.orders, o);
+  if (!S.data[S.date]) S.date = datesDesc()[0] || null;
+  touch();
+  return all;
+}
+/** 操作を実行する。ほかの人と同時に変更したときは、最新を読み込み直して知らせる */
+async function run(fn) {
+  try { await fn(); }
+  catch (e) {
+    if (e?.name === "ConflictError") { await loadAll(); S.banner = BANNER_CONFLICT; S.bannerKind = ""; S.msg = ""; S.xl = null; S.pending = null; }
+    else if (e?.name === "NotAllowedError") { S.gate = "needperm"; S.gateMsg = "データフォルダへのアクセスが許可されていません。"; }
+    else { console.error(e); S.banner = `保存できませんでした（${e?.message || e}）。データフォルダを確認してください。`; S.bannerKind = "danger"; }
+  }
+}
 
 /* ================= 集計の呼び出し ================= */
 let cache = {key: null, forms: null};
@@ -151,35 +194,34 @@ async function readSalesFile(file) {
     if (S.data[ds.date]) S.pending = {ds, file: file.name};
     else await applySales(ds, file.name);
   } catch (e) {
+    if (e?.name === "ConflictError" || e?.name === "NotAllowedError") throw e;
     S.error = e.message || String(e);
   }
-  render();
 }
 
 async function applySales(ds, fileName) {
   const replaced = !!S.data[ds.date];
-  const added = [], ops = [];
+  const added = [];
   for (const l of ds.lines) {
     const code = l[4];
     if (!M.products.has(code) && !added.includes(code)) {
-      const p = {code, name: ds.productNames[code] || "", kana: "", unit: null, ni: null, bin: null, mainte: true};
-      M.products.set(code, p); added.push(code); ops.push(putProduct(p));
+      M.products.set(code, {code, name: ds.productNames[code] || "", kana: "", unit: null, ni: null, bin: null, mainte: true});
+      added.push(code);
     }
   }
-  const rec = {...ds, file: fileName, importedAt: stamp(new Date())};
-  ops.push({store: "sales", put: rec});
-  const keep = [...new Set([...Object.keys(S.data), ds.date])].sort().reverse().slice(0, KEEP_DAYS);
+  S.data[ds.date] = {...ds, file: fileName, importedAt: stamp(new Date())};
+  const keep = Object.keys(S.data).sort().reverse().slice(0, KEEP_DAYS);
   const removed = Object.keys(S.data).filter(k => !keep.includes(k));
   for (const k of removed) {
-    ops.push({store: "sales", del: k});
-    for (const o of Object.keys(S.orders)) if (o.startsWith(k + "|")) { ops.push({store: "orders", del: o}); delete S.orders[o]; }
     delete S.data[k];
+    for (const o of Object.keys(S.orders)) if (o.startsWith(k + "|")) delete S.orders[o];
   }
-  await persist(ops, added.length > 0);
-  S.data[ds.date] = rec;
+  touch();
+  if (added.length) await saveMasters();
+  await saveSales(ds.date);
+  for (const k of removed) await dropDate(k);
   S.date = ds.date; S.sel.clear(); S.c = S.b = S.n = "";
   S.lastImport = {date: ds.date, file: fileName, added, removed, replaced};
-  touch();
 }
 
 /* ================= 画面：確認・客注入力 ================= */
@@ -280,7 +322,6 @@ async function readMasterExcel(kind, file) {
     for (const k of res.items.keys()) cur.has(k) ? upd++ : add++;
     S.xl = {kind, file: file.name, res, add, upd};
   } catch (e) { S.msg = e.message || String(e); S.msgKind = "todo"; }
-  render();
 }
 function xlNotice(kind) {
   if (!S.xl || S.xl.kind !== kind) return "";
@@ -294,14 +335,14 @@ function xlNotice(kind) {
     btn("取り込む", "xlApply", true) + btn("キャンセル", "xlCancel"));
 }
 async function applyMasterExcel() {
-  const {kind, res, add, upd} = S.xl, ops = [];
+  const {kind, res, add, upd} = S.xl;
   for (const v of res.items.values()) {
-    if (kind === "products") { M.products.set(v.code, v); ops.push(putProduct(v)); }
-    else if (kind === "stores") { M.stores.set(`${v.c}|${v.s}`, v); ops.push(putStore(v)); }
-    else { M.centers.set(v.code, v); ops.push(putCenter(v)); }
+    if (kind === "products") M.products.set(v.code, v);
+    else if (kind === "stores") M.stores.set(`${v.c}|${v.s}`, v);
+    else M.centers.set(v.code, v);
   }
-  await persist(ops);
   touch();
+  await saveMasters();
   S.xl = null; S.msg = `取り込みました（新規 ${fmt(add)}件・更新 ${fmt(upd)}件）。`; S.msgKind = "done";
   S.pickP = S.pickS = S.pickC = null;
 }
@@ -404,24 +445,107 @@ function settingsPage() {
 /* ================= 画面：バックアップ ================= */
 function backupPage() {
   return head("LOCAL MAINTENANCE", "バックアップ", "マスタ（商品・店舗・センター・部門）と自社情報を、1つのファイルに書き出します。売上データと客注は含めません。")
-    + (S.meta.dirty ? notice("バックアップを書き出してください", "前回の書き出しのあとに、マスタまたは設定が変更されています。Edgeの閲覧データを消すと、マスタも消えます。") : "")
+    + (S.meta.dirty ? notice("バックアップを書き出してください", "前回の書き出しのあとに、マスタまたは設定が変更されています。データフォルダを誤って消したときに戻せるよう、書き出してください。") : "")
     + `<div class="cols eq"><section class="card"><h2>書き出し</h2><p>最終バックアップ：${S.meta.backedAt ? esc(S.meta.backedAt) : "まだ書き出していません"}</p>
         <p class="fine">保存先を選ぶ画面が開きます。社内の決められた場所（PCの外のドライブなど）に保存してください。</p>
         <div style="margin-top:10px">${btn("バックアップを書き出す", "export", true)}</div></section>
       <section class="card"><h2>読み込み（元に戻す）</h2><p>書き出したファイルを読み込み、マスタと自社情報を置き換えます。</p><p class="fine">読み込む前に確認メッセージを表示します。売上データと客注はそのまま残ります。</p>
-      <div style="margin-top:10px">${fileBtn("ファイルを選んで読み込む", "restore", ".json,application/json")}</div>${msgLine()}</section></div>`;
+      <div style="margin-top:10px">${fileBtn("ファイルを選んで読み込む", "restore", ".json,application/json")}</div>${msgLine()}</section></div>
+    <section class="card"><h2>データフォルダ</h2><p>すべてのデータ（マスタ・売上データ・客注・設定）を、共有のデータフォルダ「<b>${esc(Store.name())}</b>」に保存しています。
+      全員が同じフォルダを使います。</p><p class="fine">フォルダを移したときや、別のフォルダに切り替えるときだけ使います。</p>
+      <div style="margin-top:10px">${btn("データフォルダを変更", "changeFolder")}</div></section>`;
 }
+
+/* ================= データフォルダの準備 ================= */
+const FOLDER_HINT = "C:\\Users\\Public\\Documents\\納品個数表データ";
+function gatePage() {
+  const msg = S.gateMsg ? notice("ご確認ください", esc(S.gateMsg), "", "danger") : "";
+  if (S.gate === "loading") return `<div class="fatal"><p class="muted">読み込んでいます…</p></div>`;
+  if (S.gate === "unsupported") return `<div class="fatal">${head("SETUP", "この画面を使えません")}${notice("Microsoft Edge で開いてください", "このブラウザは、データフォルダへの保存に対応していません。Microsoft Edge（最新版）で開いてください。", "", "danger")}</div>`;
+  if (S.gate === "needperm") return `<div class="fatal">${head("DATA FOLDER", "データフォルダを開きます")}${msg}
+    <section class="card"><p>データフォルダ「<b>${esc(Store.name())}</b>」を開きます。下のボタンを押し、Edge の「このサイトにファイルの編集を許可しますか？」で<b>「許可する」</b>を選んでください。</p>
+    <p class="fine">セキュリティのため、Edge を開き直すたびに1回だけ確認されます。</p>
+    <div class="row" style="margin-top:12px">${btn("データフォルダを開く", "grantFolder", true)}${btn("別のフォルダを選ぶ", "pickFolder")}</div></section></div>`;
+  return `<div class="fatal">${head("FIRST SETUP", "データフォルダを選んでください")}${msg}
+    <section class="card"><p>このシステムのデータ（マスタ・売上データ・客注・設定）は、<b>PCの共有フォルダ</b>に保存し、全員（すべてのWindowsユーザー）で同じデータを使います。</p>
+    <ol style="line-height:1.9;margin:10px 0 0 1.2em;padding:0">
+      <li>はじめての場合：エクスプローラーで <b class="num">${esc(FOLDER_HINT)}</b> フォルダを作る（「パブリックのドキュメント」の中）</li>
+      <li>下のボタンを押し、そのフォルダを選んで<b>「フォルダーの選択」</b></li>
+      <li>「このサイトにファイルの編集を許可しますか？」で<b>「許可する」</b></li>
+    </ol>
+    <p class="fine">2人目以降の人は、1人目が作ったフォルダを選ぶだけで、同じデータを使えます。外部には通信しません。</p>
+    <div class="row" style="margin-top:12px">${btn("データフォルダを選ぶ", "pickFolder", true)}</div></section></div>`;
+}
+/** フォルダを選んで使い始める。change = 使用中に別のフォルダへ切り替える */
+async function pickFolder(change = false) {
+  S.gateMsg = "";
+  let h;
+  try { h = await Store.choose(); }
+  catch (e) { if (e.name !== "AbortError") S.gateMsg = e.message; return; }
+  const info = await Store.inspect(h);
+  if (!info.hasMasters && info.ours) { S.gateMsg = `フォルダ「${h.name}」には、このシステムのファイルが一部しかありません（masters.json がありません）。正しいフォルダを選んでください。`; return; }
+  if (!info.hasMasters && info.other && !confirm(`フォルダ「${h.name}」には、ほかのファイルが ${info.other}件 入っています。\nこのフォルダをデータフォルダにしますか？（専用の空のフォルダをおすすめします）`)) return;
+  if (info.hasMasters) {
+    if (change && !confirm(`フォルダ「${h.name}」にはデータがあります。このフォルダのデータに切り替えますか？`)) return;
+    await Store.use(h);
+    try { await loadAll(); }
+    catch (e) { S.gateMsg = e.message || String(e); if (!change) S.gate = "nofolder"; else S.banner = S.gateMsg; return; }
+  } else {
+    // 新しいフォルダ：今のデータ（切り替え時）か、v1.0 でブラウザ内に保存したデータを移す
+    let src = null;
+    if (change) src = "current";
+    else {
+      const legacy = await DB.loadLegacy();
+      if (legacy && confirm(`このWindowsユーザーのEdgeに、以前のデータ（商品 ${legacy.products.length}件・店舗 ${legacy.stores.length}件・センター ${legacy.centers.length}件・売上 ${legacy.sales.length}日分）があります。\nデータフォルダに移しますか？`)) {
+        src = "legacy";
+        setMasters({products: legacy.products, stores: legacy.stores, centers: legacy.centers, ...Object.fromEntries(legacy.settings.map(x => [x.name, x.value]))});
+        S.meta = legacy.settings.find(x => x.name === "meta")?.value || {backedAt: null, dirty: false};
+        S.data = Object.fromEntries(legacy.sales.map(ds => [ds.date, ds]));
+        S.orders = Object.fromEntries(legacy.orders.map(o => [o.id, o.qty]));
+      }
+    }
+    if (!src) { setMasters(null); S.meta = {backedAt: null, dirty: false}; S.data = {}; S.orders = {}; }
+    await Store.use(h);
+    await saveEverything();
+    if (src) S.banner = `データをフォルダ「${h.name}」に移しました。`;
+  }
+  S.date = datesDesc()[0] || null;
+  S.gate = null; S.page = "home"; S.sel.clear(); touch();
+}
+async function grantFolder() {
+  S.gateMsg = "";
+  if (!(await Store.grant())) { S.gateMsg = "許可されませんでした。もう一度「データフォルダを開く」を押し、「許可する」を選んでください。"; return; }
+  try { await loadAll(); }
+  catch (e) { S.gateMsg = `データフォルダを読み込めませんでした（${e.message || e}）。フォルダが移動・削除されていないか確認し、「別のフォルダを選ぶ」から選び直してください。`; return; }
+  S.gate = null;
+}
+/** ほかの人の変更を取り込む（画面に戻ってきたとき） */
+let refreshing = false;
+async function refreshIfChanged() {
+  if (S.gate || S.busy || refreshing) return;
+  refreshing = true;
+  try {
+    if (await Store.changed()) { await loadAll(); S.banner = "ほかの人が変更したデータを読み込みました。"; S.bannerKind = ""; render(); }
+  } catch (e) {
+    if (e?.name === "NotAllowedError") { S.gate = "needperm"; render(); }
+  } finally { refreshing = false; }
+}
+window.addEventListener("focus", refreshIfChanged);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshIfChanged(); });
 
 /* ================= 描画 ================= */
 const routes = [["home", "メニュー", "毎日の作業"], ["import", "売上CSV取込"], ["check", "確認・客注入力"], ["print", "印刷"], ["products", "商品マスタ", "マスタ"], ["stores", "店舗マスタ"], ["centers", "センターマスタ"], ["settings", "部門・自社情報"], ["backup", "バックアップ", "その他"]];
 const PAGES = {home, import: importPage, check: checkPage, print: printPage, preview, products: productsPage, stores: storesPage, centers: centersPage, settings: settingsPage, backup: backupPage};
 function render(focus = false) {
+  $(".menu-note").innerHTML = S.gate ? "" : `データフォルダ：<b>${esc(Store.name())}</b><br>マスタを変更したらバックアップを書き出してください。`;
+  if (S.gate) { nav.innerHTML = ""; main.innerHTML = gatePage(); main.querySelector("h1")?.focus(); return; }
   const iss = issues(), cnt = {products: iss.filter(i => i.k === "p" || i.k === "pn").length, stores: iss.filter(i => i.k === "s").length, centers: iss.filter(i => i.k === "c").length, backup: S.meta.dirty ? "!" : 0};
   nav.innerHTML = routes.map(([p, t, g], i) => `${g ? `<div class="grp">${g}</div>` : ""}<button type="button" data-act="go:${p}" ${S.page === p || (p === "print" && S.page === "preview") ? 'aria-current="page"' : ""}><span class="ix">${String(i + 1).padStart(2, "0")}</span>${t}${cnt[p] ? `<span class="dot">${cnt[p]}</span>` : ""}</button>`).join("");
-  main.innerHTML = PAGES[S.page]() + `<footer class="design-note noprint"><span>納品個数表作成システム ${APP_VERSION}</span><span>データはこのPCのブラウザ内に保存しています</span></footer>`;
+  const banner = S.banner ? `<div class="noprint">${notice(S.bannerKind === "danger" ? "保存できませんでした" : "お知らせ", esc(S.banner), btn("閉じる", "dismiss", false, "", "sm"), S.bannerKind)}</div>` : "";
+  main.innerHTML = banner + PAGES[S.page]() + `<footer class="design-note noprint"><span>納品個数表作成システム ${APP_VERSION}</span><span>データフォルダ：${esc(Store.name())}</span></footer>`;
   if (focus) { main.querySelector("h1")?.focus(); window.scrollTo(0, 0); }
 }
-function go(p) { S.page = p; S.msg = ""; S.msgKind = ""; S.xl = null; render(true); }
+function go(p) { S.page = p; S.msg = ""; S.msgKind = ""; S.xl = null; S.banner = ""; render(true); }
 function showFatal(text) {
   main.innerHTML = `<div class="fatal">${notice("この画面を使えません", esc(text), "", "danger")}</div>`;
 }
@@ -429,6 +553,9 @@ function showFatal(text) {
 /* ================= 操作 ================= */
 const ACTIONS = {
   go,
+  async pickFolder() { await pickFolder(false); },
+  async changeFolder() { await pickFolder(true); },
+  async grantFolder() { await grantFolder(); },
   date(d) { S.date = d; S.sel.clear(); S.lastImport = null; touch(); go("check"); },
   async apply() { const {ds, file} = S.pending; S.pending = null; await applySales(ds, file); },
   cancel() { S.pending = null; },
@@ -456,18 +583,18 @@ const ACTIONS = {
   moreP() { S.plimit += 500; },
   async delP() {
     const p = M.products.get(S.pickP); if (!p || !confirm(`商品「${p.code} ${p.name}」を削除します。よろしいですか？`)) return;
-    M.products.delete(p.code); await persist([{store: "products", del: p.code}]); touch(); S.pickP = null; S.msg = "削除しました。"; S.msgKind = "done";
+    M.products.delete(p.code); touch(); await saveMasters(); S.pickP = null; S.msg = "削除しました。"; S.msgKind = "done";
   },
   async delS() {
     const k = `${S.sc}|${S.pickS}`, s = M.stores.get(k); if (!s || !confirm(`店舗「${s.s} ${s.name}」を削除します。よろしいですか？\n（印字しないだけなら「無効」にしてください）`)) return;
-    M.stores.delete(k); await persist([{store: "stores", del: k}]); touch(); S.pickS = null; S.msg = "削除しました。"; S.msgKind = "done";
+    M.stores.delete(k); touch(); await saveMasters(); S.pickS = null; S.msg = "削除しました。"; S.msgKind = "done";
   },
   async delC() {
     const c = M.centers.get(S.pickC); if (!c) return;
     const n = [...M.stores.values()].filter(s => s.c === c.code).length;
     if (n) { alert(`このセンターには店舗が ${n}件 登録されています。先に店舗を削除するか、センターを「無効」にしてください。`); return; }
     if (!confirm(`センター「${c.code} ${c.name}」を削除します。よろしいですか？`)) return;
-    M.centers.delete(c.code); await persist([{store: "centers", del: c.code}]); touch(); S.pickC = null; S.msg = "削除しました。"; S.msgKind = "done";
+    M.centers.delete(c.code); touch(); await saveMasters(); S.pickC = null; S.msg = "削除しました。"; S.msgKind = "done";
   },
   addBumon() {
     const v = ($("#bm_new")?.value || "").trim();
@@ -507,7 +634,7 @@ const ACTIONS = {
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
     S.meta = {backedAt: stamp(new Date()), dirty: false};
-    await DB.write([putSetting("meta", S.meta)]);
+    await saveMasters(false);
     S.msg = "書き出しました。"; S.msgKind = "done";
   },
 };
@@ -517,9 +644,11 @@ document.addEventListener("click", async e => {
   if (!el || el.disabled || S.busy) return;
   const a = el.dataset.act, k = a.indexOf(":"), cmd = k < 0 ? a : a.slice(0, k), arg = k < 0 ? "" : a.slice(k + 1);
   if (!ACTIONS[cmd]) return;
+  if (cmd === "dismiss") { S.banner = ""; render(); return; }
   if (cmd === "go" || cmd === "one" || cmd === "batch" || cmd === "date" || cmd === "fix" || cmd === "fixform" || cmd === "storesOf") { ACTIONS[cmd](arg); return; }
   S.busy = true;
-  try { await ACTIONS[cmd](arg); } catch (err) { console.error(err); } finally { S.busy = false; }
+  await run(() => ACTIONS[cmd](arg));
+  S.busy = false;
   if (cmd !== "printNow") render();
 });
 document.addEventListener("keydown", e => {
@@ -532,9 +661,14 @@ document.addEventListener("change", async e => {
   if (t.type === "file") {
     const file = t.files[0]; t.value = "";
     if (!file) return;
-    if (t.id === "csv") await readSalesFile(file);
-    else if (t.id.startsWith("xl_")) await readMasterExcel(t.id.slice(3), file);
-    else if (t.id === "restore") await restore(file);
+    S.busy = true;
+    await run(async () => {
+      if (t.id === "csv") await readSalesFile(file);
+      else if (t.id.startsWith("xl_")) await readMasterExcel(t.id.slice(3), file);
+      else if (t.id === "restore") await restore(file);
+    });
+    S.busy = false;
+    render();
     return;
   }
   if (t.id === "date") { S.date = t.value; S.sel.clear(); touch(); }
@@ -562,15 +696,25 @@ document.addEventListener("input", e => {
   status.textContent = "保存中…";
   clearTimeout(orderTimer);
   orderTimer = setTimeout(async () => {
-    await persist([qty ? {store: "orders", put: {id, date: S.date, qty}} : {store: "orders", del: id}], false);
+    const date = S.date;
+    let saved = false;
+    await run(async () => { await saveOrders(date); saved = true; });
+    if (!saved) { render(); return; }
     if ($("#autosave")) $("#autosave").textContent = `${r.no} ${r.name} の客注を保存しました。`;
   }, 250);
 });
 
 document.addEventListener("submit", async e => {
   e.preventDefault();
-  const f = e.target, get = id => (f.querySelector("#" + id)?.value || "").trim();
-  const fail = m => { S.msg = m; S.msgKind = "todo"; render(); };
+  if (S.busy) return;
+  S.busy = true;
+  await run(() => submitForm(e.target));
+  S.busy = false;
+  render();
+});
+async function submitForm(f) {
+  const get = id => (f.querySelector("#" + id)?.value || "").trim();
+  const fail = m => { S.msg = m; S.msgKind = "todo"; };
   S.msgKind = "done";
   if (f.id === "fp") {
     const isNew = S.pickP === "__new__", code = get("f_code").replace(/[０-９]/g, x => String.fromCharCode(x.charCodeAt(0) - 0xFEE0));
@@ -581,8 +725,8 @@ document.addEventListener("submit", async e => {
     if (!(unit > 0) || !decFrac(get("f_unit"))) return fail("受注単位は0より大きい数値で入力してください（例: 1、10、0.5）。");
     if (!ni) return fail("荷姿を選んでください。");
     const p = {code: isNew ? code : S.pickP, name, kana: get("f_kana"), unit, ni, bin: get("f_bin") ? Number(get("f_bin")) : null, mainte: false};
-    M.products.set(p.code, p); S.pickP = p.code;
-    await persist([putProduct(p)]);
+    M.products.set(p.code, p); S.pickP = p.code; touch();
+    await saveMasters();
     S.msg = isNew ? "登録しました。" : "保存しました。集計と印刷状態を更新しました。";
   } else if (f.id === "fs") {
     const isNew = S.pickS === "__new__", s = isNew ? get("s_code") : S.pickS, no = get("s_no"), name = get("s_name");
@@ -593,8 +737,8 @@ document.addEventListener("submit", async e => {
     const other = [...M.stores.values()].find(x => x.s === s && x.c !== S.sc);
     if (other && !confirm(`店舗コード ${s} は、センター ${other.c} にも登録されています。このまま登録しますか？`)) return;
     const st = {c: S.sc, s, no, name, active: get("s_on") === "1"};
-    M.stores.set(`${st.c}|${st.s}`, st); S.pickS = s;
-    await persist([putStore(st)]);
+    M.stores.set(`${st.c}|${st.s}`, st); S.pickS = s; touch();
+    await saveMasters();
     S.msg = "保存しました。個数表の並びを更新しました。";
   } else if (f.id === "fc") {
     const isNew = S.pickC === "__new__", code = isNew ? get("c_code") : S.pickC, name = get("c_name");
@@ -603,8 +747,8 @@ document.addEventListener("submit", async e => {
     if (!name) return fail("センター名を入力してください。");
     const wasNew = !M.centers.has(code);
     const c = {code, name, short: get("c_short") || Importers.defaultShort(name), tel: get("c_tel"), fax: get("c_fax"), active: get("c_on") === "1"};
-    M.centers.set(code, c); S.pickC = code;
-    await persist([putCenter(c)]);
+    M.centers.set(code, c); S.pickC = code; touch();
+    await saveMasters();
     S.msg = wasNew ? "登録しました。続けて、このセンターの店舗を店舗マスタに登録してください。" : "保存しました。";
   } else if (f.id === "fset") {
     const code = get("co_code");
@@ -613,32 +757,25 @@ document.addEventListener("submit", async e => {
     for (const b of Object.keys(M.bumon)) M.bumon[b] = get("bm" + b);
     M.company = {code, name: get("co_name"), tel: get("co_tel"), fax: get("co_fax"), person: get("co_person"), urgent: get("co_urgent")};
     M.customer = get("cu_name");
-    await persist([putSetting("bumon", M.bumon), putSetting("company", M.company), putSetting("customer", M.customer)]);
+    touch();
+    await saveMasters();
     S.msg = "保存しました。個数表のヘッダ・フッタに反映します。";
-  } else return;
-  touch(); render();
-});
+  }
+}
 
 async function restore(file) {
   S.msg = ""; S.msgKind = "todo";
   let j;
-  try { j = JSON.parse(await file.text()); } catch { S.msg = "このファイルは読み込めませんでした（バックアップファイルではありません）。"; render(); return; }
+  try { j = JSON.parse(await file.text()); } catch { S.msg = "このファイルは読み込めませんでした（バックアップファイルではありません）。"; return; }
   if (j?.app !== "nohin-kosuhyo" || !Array.isArray(j.products) || !Array.isArray(j.stores) || !Array.isArray(j.centers)) {
-    S.msg = "このファイルは、このシステムのバックアップファイルではありません。"; render(); return;
+    S.msg = "このファイルは、このシステムのバックアップファイルではありません。"; return;
   }
-  if (!confirm(`現在のマスタと自社情報を、バックアップ（${j.exportedAt ? stamp(new Date(j.exportedAt)) : "日時不明"}・商品 ${j.products.length}件・店舗 ${j.stores.length}件・センター ${j.centers.length}件）の内容で置き換えます。よろしいですか？`)) { S.msg = ""; render(); return; }
-  M.products = new Map(j.products.map(p => [p.code, p]));
-  M.stores = new Map(j.stores.map(s => [`${s.c}|${s.s}`, {c: s.c, s: s.s, no: s.no, name: s.name, active: s.active !== false}]));
-  M.centers = new Map(j.centers.map(c => [c.code, c]));
-  M.bumon = j.bumon || {...DEFAULT_BUMON}; M.company = j.company || {...DEFAULT_COMPANY}; M.customer = j.customer ?? DEFAULT_CUSTOMER;
+  if (!confirm(`現在のマスタと自社情報を、バックアップ（${j.exportedAt ? stamp(new Date(j.exportedAt)) : "日時不明"}・商品 ${j.products.length}件・店舗 ${j.stores.length}件・センター ${j.centers.length}件）の内容で置き換えます。よろしいですか？`)) { S.msg = ""; return; }
+  setMasters(j);
   S.meta = {backedAt: S.meta.backedAt, dirty: false};
-  await DB.write([
-    {store: "products", clear: true}, {store: "stores", clear: true}, {store: "centers", clear: true},
-    ...[...M.products.values()].map(putProduct), ...[...M.stores.values()].map(putStore), ...[...M.centers.values()].map(putCenter),
-    putSetting("bumon", M.bumon), putSetting("company", M.company), putSetting("customer", M.customer), putSetting("meta", S.meta),
-  ]);
+  await saveMasters(false);
   touch(); S.pickP = S.pickS = S.pickC = null;
-  S.msg = "バックアップから元に戻しました。"; S.msgKind = "done"; render();
+  S.msg = "バックアップから元に戻しました。"; S.msgKind = "done";
 }
 
 for (const name of ["dragover", "dragleave", "drop"]) document.addEventListener(name, async e => {
@@ -646,27 +783,25 @@ for (const name of ["dragover", "dragleave", "drop"]) document.addEventListener(
   e.preventDefault();                                 // 画面の外にドロップしてもファイルを開かない
   const z = e.target.closest?.("#drop");
   if (z) z.classList.toggle("drag", name === "dragover");
-  if (name === "drop" && z && e.dataTransfer.files[0]) await readSalesFile(e.dataTransfer.files[0]);
+  if (name === "drop" && z && e.dataTransfer.files[0] && !S.busy) {
+    S.busy = true;
+    await run(() => readSalesFile(e.dataTransfer.files[0]));
+    S.busy = false;
+    render();
+  }
 });
 
 /* ================= 起動 ================= */
 (async () => {
   try {
     await DB.open();
-    const all = await DB.loadAll();
-    all.products.forEach(p => M.products.set(p.code, p));
-    all.stores.forEach(({id, ...s}) => M.stores.set(id, s));
-    all.centers.forEach(c => M.centers.set(c.code, c));
-    const set = Object.fromEntries(all.settings.map(x => [x.name, x.value]));
-    if (set.bumon) M.bumon = set.bumon;
-    if (set.company) M.company = set.company;
-    if ("customer" in set) M.customer = set.customer;
-    if (set.meta) S.meta = set.meta;
-    all.sales.forEach(ds => { S.data[ds.date] = ds; });
-    all.orders.forEach(o => { S.orders[o.id] = o.qty; });
-    S.date = datesDesc()[0] || null;
-    render();
+    if (!Store.supported()) { S.gate = "unsupported"; render(); return; }
+    S.gate = await Store.restore();
+    if (S.gate === "ready") { await loadAll(); S.gate = null; }
   } catch (e) {
-    showFatal(`データの保存領域を開けませんでした（${e.message || e}）。InPrivate ウィンドウでは使えません。通常のEdgeウィンドウで開いてください。`);
+    console.error(e);
+    S.gate = "nofolder";
+    S.gateMsg = `データフォルダを開けませんでした（${e.message || e}）。フォルダが移動・削除されていないか確認し、もう一度選んでください。InPrivate ウィンドウでは使えません。`;
   }
+  render();
 })();
