@@ -7,6 +7,22 @@ ZIPの中身:
 """
 import argparse, os, re, zipfile
 
+
+class SjisInfo(zipfile.ZipInfo):
+    """ファイル名を Shift-JIS（cp932）で書く。Windows の「すべて展開」は、ZIP内の日本語のファイル名を
+    Shift-JIS として読むため（UTF-8 のままだと文字化けする）"""
+    def _encodeFilenameFlags(self):
+        return self.filename.encode("cp932"), self.flag_bits & ~0x800
+
+
+class SjisZip(zipfile.ZipFile):
+    def write(self, filename, arcname):
+        zi = SjisInfo.from_file(filename, arcname)
+        zi.__class__ = SjisInfo
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        with open(filename, "rb") as f:
+            self.writestr(zi, f.read())
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ap = argparse.ArgumentParser()
 ap.add_argument("out")
@@ -16,7 +32,7 @@ a = ap.parse_args()
 
 ver = re.search(r'APP_VERSION = "([^"]+)"', open(os.path.join(ROOT, "app/js/util.js"), encoding="utf-8").read()).group(1)
 top = f"納品個数表作成_セットアップ_{ver}/"
-with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
+with SjisZip(a.out, "w", zipfile.ZIP_DEFLATED) as z:
     for f in ["セットアップ.bat", "はじめにお読みください.txt"]:
         z.write(os.path.join(ROOT, "setup", f), top + f)
     if a.manual:
@@ -36,4 +52,4 @@ with zipfile.ZipFile(a.out, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(os.path.join(sd, f), top + "初期データ/店舗マスタ_取込用/" + f)
     if a.products:
         z.write(a.products, top + "初期データ/商品マスタ.xlsx")
-print("\n".join(zipfile.ZipFile(a.out).namelist()))
+print("\n".join(n.encode("cp437").decode("cp932") for n in zipfile.ZipFile(a.out).namelist()))
