@@ -85,9 +85,23 @@ const stored = async (u) => u.ev(async () => { const a = await Store.readAll(); 
   await page.click("text=取り込む");
   ok(await ev(() => M.centers.size) === 6 && await ev(() => M.centers.get("1998").short) === "伊勢崎", "センター6件、略称の初期値「伊勢崎」");
   await nav("店舗マスタ");
-  await upload("#xl_stores", TD("店舗マスタ_案.xlsx"));
-  await page.click("text=取り込む");
+  // センター別の取込用ファイルを1つずつ取り込む
+  const perCenter = fs.readdirSync(TD("店舗マスタ_取込用")).filter(f => f.endsWith(".xlsx")).sort();
+  ok(perCenter.length === 6, `センター別の取込用ファイル ${perCenter.length}件`);
+  for (const f of perCenter) {
+    const c = f.match(/_(\d{4})_/)[1];
+    await upload("#xl_stores", path.join(TD("店舗マスタ_取込用"), f));
+    await page.waitForSelector("text=取り込む");
+    const note = await page.locator(".notice").first().innerText();
+    await page.click("text=取り込む");
+    await page.waitForFunction(c => S.sc === c && !S.xl, c);
+    ok(new RegExp(`${c} \\S+ \\d+件`).test(note) && await ev(c => [...M.stores.values()].every(s => s.c !== c) === false, c), `${f}：${c} の店舗だけを取り込み、そのセンターを表示`);
+  }
   ok(await ev(() => M.stores.size) === 207, `店舗 ${await ev(() => M.stores.size)}件`);
+  await ev(() => { M.stores.clear(); });
+  await upload("#xl_stores", TD("店舗マスタ_案.xlsx"));                 // 全センターを1枚にまとめたシートも読める
+  await page.click("text=取り込む");
+  ok(await ev(() => M.stores.size) === 207, "全センターを1枚にまとめたシートでも取り込める");
   ok(await ev(() => M.stores.get("1998|1051").no) === "051", "店番は3桁の文字列（051）");
 
   section("売上CSV取込（正常系）と期待値の照合");

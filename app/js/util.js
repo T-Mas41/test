@@ -1,7 +1,7 @@
 /* 共通の小さな関数 */
 "use strict";
 
-const APP_VERSION = "v1.2.0";
+const APP_VERSION = "v1.2.1";
 
 const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const fmt = n => Number(n).toLocaleString("ja-JP");

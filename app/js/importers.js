@@ -107,27 +107,35 @@ const Importers = (() => {
   const flag = v => !(v === 0 || v === "0" || v === false || v === "無効");
 
   /** 店舗マスタExcel（店舗マスタ_案.xlsx と同じ形式） */
+  /** 店舗マスタExcel。センター別のシート・ファイル（店舗マスタ_取込用_xxxx.xlsx）でも、全センターを1枚にまとめたシートでもよい。
+      見出しのあるシートをすべて読む。センターコードが空欄の行は、そのシートのセンター（シートの中のセンターコードが1つだけのとき）とみなす */
   function parseStores(sheets) {
     const need = ["センターコード", "店舗コード"];
-    const f = pick(sheets, need);
-    if (!f) throw headerError(need, "店舗マスタ");
-    const {sh, hd} = f;
-    const find = (...names) => names.map(n => hd.col(n)).find(i => i >= 0) ?? -1;
-    const col = {c: hd.col("センターコード"), s: hd.col("店舗コード"), no: find("店番(印字)", "店番（印字）", "店番"), name: find("店舗名(印字)", "店舗名（印字）", "店舗名"), on: find("有効区分", "有効")};
-    if (col.no < 0 || col.name < 0) throw headerError(["センターコード", "店舗コード", "店番(印字)", "店舗名(印字)"], "店舗マスタ");
-    const items = new Map(), res = {items, dup: [], invalid: []};
-    sh.rows.slice(hd.at + 1).forEach((r, i) => {
-      const line = hd.at + i + 2;
-      const c = cellCode(r[col.c]), s = cellCode(r[col.s]);
-      if (!c && !s) return;
-      let no = cellCode(r[col.no]);
-      if (/^\d{1,2}$/.test(no)) no = no.padStart(3, "0");
-      const name = (r[col.name] ?? "").toString().trim();
-      if (!/^\d{4}$/.test(c) || !/^\d{4}$/.test(s) || !/^\d{3}$/.test(no) || !name) { res.invalid.push(`${line}行目`); return; }
-      const k = `${c}|${s}`;
-      if (items.has(k)) { res.dup.push(k); return; }
-      items.set(k, {c, s, no, name, active: col.on < 0 ? true : flag(r[col.on])});
-    });
+    const found = sheets.map(sh => ({sh, hd: findHeader(sh.rows, need)})).filter(x => x.hd);
+    if (!found.length) throw headerError(need, "店舗マスタ");
+    const items = new Map(), res = {items, dup: [], invalid: [], centers: new Map()};
+    for (const {sh, hd} of found) {
+      const find = (...names) => names.map(n => hd.col(n)).find(i => i >= 0) ?? -1;
+      const col = {c: hd.col("センターコード"), s: hd.col("店舗コード"), no: find("店番(印字)", "店番（印字）", "店番"), name: find("店舗名(印字)", "店舗名（印字）", "店舗名"), on: find("有効区分", "有効")};
+      if (col.no < 0 || col.name < 0) throw headerError(["センターコード", "店舗コード", "店番(印字)", "店舗名(印字)"], "店舗マスタ");
+      const body = sh.rows.slice(hd.at + 1);
+      const own = [...new Set(body.map(r => cellCode(r[col.c])).filter(Boolean))];
+      const where = found.length > 1 ? `「${sh.name}」シートの` : "";
+      body.forEach((r, i) => {
+        const line = `${where}${hd.at + i + 2}行目`;
+        let c = cellCode(r[col.c]);
+        const s = cellCode(r[col.s]), name = (r[col.name] ?? "").toString().trim();
+        let no = cellCode(r[col.no]);
+        if (!s && !name && !no) return;                       // 空の行（センターコードだけ入っている行も含む）
+        if (!c && own.length === 1) c = own[0];
+        if (/^\d{1,2}$/.test(no)) no = no.padStart(3, "0");
+        if (!/^\d{4}$/.test(c) || !/^\d{4}$/.test(s) || !/^\d{3}$/.test(no) || !name) { res.invalid.push(line); return; }
+        const k = `${c}|${s}`;
+        if (items.has(k)) { res.dup.push(k); return; }
+        items.set(k, {c, s, no, name, active: col.on < 0 ? true : flag(r[col.on])});
+        res.centers.set(c, (res.centers.get(c) || 0) + 1);
+      });
+    }
     return res;
   }
 

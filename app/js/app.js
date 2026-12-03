@@ -330,7 +330,10 @@ function xlNotice(kind) {
   if (res.dup.length) notes.push(`同じコードが ${res.dup.length}件 重複しているため、先に出てくる行を使います`);
   if (res.invalid.length) notes.push(`コードなどが正しくない ${res.invalid.length}行を読み飛ばします（${res.invalid.slice(0, 5).join("、")}${res.invalid.length > 5 ? "…" : ""}）`);
   if (res.mainte) notes.push(`受注単位・荷姿が空欄の ${res.mainte}件は「要メンテ」になります`);
-  if (kind === "stores") { const nc = new Set([...res.items.values()].map(s => s.c).filter(c => !M.centers.has(c))); if (nc.size) notes.push(`センターマスタに未登録のセンター（${[...nc].join("、")}）の店舗が含まれます`); }
+  if (kind === "stores") {
+    notes.unshift(`センター別の件数：${[...res.centers].sort((x, y) => codeCmp(x[0], y[0])).map(([c, n]) => `${c} ${cName(c)} ${fmt(n)}件`).join("、")}`);
+    const nc = [...res.centers.keys()].filter(c => !M.centers.has(c)); if (nc.length) notes.push(`センターマスタに未登録のセンター（${nc.join("、")}）の店舗が含まれます。先にセンターマスタに登録してください`);
+  }
   return notice(`「${esc(file)}」を取り込みますか？`, `新規 ${fmt(add)}件・更新 ${fmt(upd)}件。ファイルにない既存のデータはそのまま残します。${notes.length ? "<br>・" + notes.map(esc).join("<br>・") : ""}`,
     btn("取り込む", "xlApply", true) + btn("キャンセル", "xlCancel"));
 }
@@ -345,6 +348,7 @@ async function applyMasterExcel() {
   await saveMasters();
   S.xl = null; S.msg = `取り込みました（新規 ${fmt(add)}件・更新 ${fmt(upd)}件）。`; S.msgKind = "done";
   S.pickP = S.pickS = S.pickC = null;
+  if (kind === "stores" && !res.centers.has(S.sc)) S.sc = [...res.centers.keys()].sort(codeCmp)[0];   // 取り込んだセンターを表示
 }
 
 /* ================= 画面：商品マスタ ================= */
