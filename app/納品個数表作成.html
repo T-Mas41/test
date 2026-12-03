@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja-JP">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<!-- 外部への通信を一切許可しない（このフォルダ内のファイルだけを使う） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>納品個数表作成</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="signal">
+<header class="mast">
+  <button type="button" class="brand" data-act="go:home" aria-label="メニューへ戻る">
+    <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7zM3 7l9 4 9-4M12 11v10M7 5l9 4v4"/></svg></span>
+    <span><b>納品個数表作成</b><small>センター別 納品個数表</small></span>
+  </button>
+  <span class="demo">ローカル動作 · 外部通信なし</span>
+</header>
+<div class="shell">
+  <aside class="rail"><nav class="nav" id="nav" aria-label="画面一覧"></nav>
+    <p class="menu-note">データはこのPCのブラウザ（Edge）内に保存します。マスタを変更したらバックアップを書き出してください。</p></aside>
+  <main><noscript>JavaScript を有効にしてください。</noscript></main>
+</div>
+<script src="js/util.js"></script>
+<script src="js/xlsx.js"></script>
+<script src="js/importers.js"></script>
+<script src="js/calc.js"></script>
+<script src="js/sheet.js"></script>
+<script src="js/db.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
