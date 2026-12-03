@@ -469,8 +469,8 @@ function gatePage() {
   return `<div class="fatal">${head("FIRST SETUP", "データフォルダを選んでください")}${msg}
     <section class="card"><p>このシステムのデータ（マスタ・売上データ・客注・設定）は、<b>PCの共有フォルダ</b>に保存し、全員（すべてのWindowsユーザー）で同じデータを使います。</p>
     <ol style="line-height:1.9;margin:10px 0 0 1.2em;padding:0">
-      <li>はじめての場合：エクスプローラーで <b class="num">${esc(FOLDER_HINT)}</b> フォルダを作る（「パブリックのドキュメント」の中）</li>
-      <li>下のボタンを押し、そのフォルダを選んで<b>「フォルダーの選択」</b></li>
+      <li>下のボタンを押し、データフォルダ <b class="num">${esc(FOLDER_HINT)}</b> を選んで<b>「フォルダーの選択」</b><br>
+        <small>（「パブリックのドキュメント」の中。セットアップ.bat で作成済みです。ない場合はエクスプローラーで作ってください）</small></li>
       <li>「このサイトにファイルの編集を許可しますか？」で<b>「許可する」</b></li>
     </ol>
     <p class="fine">2人目以降の人は、1人目が作ったフォルダを選ぶだけで、同じデータを使えます。外部には通信しません。</p>
