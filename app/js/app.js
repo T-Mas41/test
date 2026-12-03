@@ -18,7 +18,7 @@ const S = {
   pq: "", pm: false, plimit: 200, pickP: null, // 商品マスタ
   sc: "", pickS: null, pickC: null,          // 店舗・センターマスタ
   xl: null, busy: false,
-  gate: "loading", gateMsg: "", banner: "", bannerKind: "",   // gate: データフォルダの準備（null = 使える）
+  gate: "loading", gateMsg: "", banner: "", bannerKind: "",   // gate: 起動中（null = 使える）
 };
 
 const $ = s => document.querySelector(s);
@@ -35,8 +35,9 @@ const stats = (cells, four = false) => `<div class="statgrid ${four ? "four" : "
 const msgLine = () => `<p class="snack ${S.msgKind}" aria-live="polite">${esc(S.msg)}</p>`;
 const fileBtn = (label, id, accept, primary = false) => `<label class="btn ${primary ? "primary" : ""}" tabindex="0" role="button">${label}<input type="file" id="${id}" accept="${accept}" hidden></label>`;
 
-/* ================= 保存（共有のデータフォルダ） ================= */
-const BANNER_CONFLICT = "ほかの人が同時にデータを変更していたため、最新の内容を読み込み直しました。お手数ですが、もう一度操作してください。";
+/* ================= 保存（このPCのEdgeの中） ================= */
+const BANNER_CONFLICT = "別のタブ（ウィンドウ）で同時にデータが変更されていたため、最新の内容を読み込み直しました。お手数ですが、もう一度操作してください。";
+
 function mastersDoc() {
   return {app: "nohin-kosuhyo", version: 2, savedAt: new Date().toISOString(),
     products: [...M.products.values()], stores: [...M.stores.values()], centers: [...M.centers.values()],
@@ -66,7 +67,7 @@ async function saveEverything() {
   await saveMasters(false);
   for (const d of Object.keys(S.data)) { await saveSales(d); await saveOrders(d); }
 }
-/** データフォルダから全部読み込む */
+/** 保存したデータを全部読み込む */
 async function loadAll() {
   const all = await Store.readAll();
   setMasters(all.masters);
@@ -83,8 +84,7 @@ async function run(fn) {
   try { await fn(); }
   catch (e) {
     if (e?.name === "ConflictError") { await loadAll(); S.banner = BANNER_CONFLICT; S.bannerKind = ""; S.msg = ""; S.xl = null; S.pending = null; }
-    else if (e?.name === "NotAllowedError") { S.gate = "needperm"; S.gateMsg = "データフォルダへのアクセスが許可されていません。"; }
-    else { console.error(e); S.banner = `保存できませんでした（${e?.message || e}）。データフォルダを確認してください。`; S.bannerKind = "danger"; }
+    else { console.error(e); S.banner = `保存できませんでした（${e?.message || e}）。画面を開き直してください。`; S.bannerKind = "danger"; }
   }
 }
 
@@ -194,7 +194,7 @@ async function readSalesFile(file) {
     if (S.data[ds.date]) S.pending = {ds, file: file.name};
     else await applySales(ds, file.name);
   } catch (e) {
-    if (e?.name === "ConflictError" || e?.name === "NotAllowedError") throw e;
+    if (e?.name === "ConflictError") throw e;
     S.error = e.message || String(e);
   }
 }
@@ -445,90 +445,38 @@ function settingsPage() {
 /* ================= 画面：バックアップ ================= */
 function backupPage() {
   return head("LOCAL MAINTENANCE", "バックアップ", "マスタ（商品・店舗・センター・部門）と自社情報を、1つのファイルに書き出します。売上データと客注は含めません。")
-    + (S.meta.dirty ? notice("バックアップを書き出してください", "前回の書き出しのあとに、マスタまたは設定が変更されています。データフォルダを誤って消したときに戻せるよう、書き出してください。") : "")
+    + (S.meta.dirty ? notice("バックアップを書き出してください", "前回の書き出しのあとに、マスタまたは設定が変更されています。Edgeの閲覧データを消したり、PCを交換したりしたときに戻せるよう、書き出してください。") : "")
     + `<div class="cols eq"><section class="card"><h2>書き出し</h2><p>最終バックアップ：${S.meta.backedAt ? esc(S.meta.backedAt) : "まだ書き出していません"}</p>
         <p class="fine">保存先を選ぶ画面が開きます。社内の決められた場所（PCの外のドライブなど）に保存してください。</p>
         <div style="margin-top:10px">${btn("バックアップを書き出す", "export", true)}</div></section>
       <section class="card"><h2>読み込み（元に戻す）</h2><p>書き出したファイルを読み込み、マスタと自社情報を置き換えます。</p><p class="fine">読み込む前に確認メッセージを表示します。売上データと客注はそのまま残ります。</p>
-      <div style="margin-top:10px">${fileBtn("ファイルを選んで読み込む", "restore", ".json,application/json")}</div>${msgLine()}</section></div>
-    <section class="card"><h2>データフォルダ</h2><p>すべてのデータ（マスタ・売上データ・客注・設定）を、共有のデータフォルダ「<b>${esc(Store.name())}</b>」に保存しています。
-      全員が同じフォルダを使います。</p><p class="fine">フォルダを移したときや、別のフォルダに切り替えるときだけ使います。</p>
-      <div style="margin-top:10px">${btn("データフォルダを変更", "changeFolder")}</div></section>`;
+      <div style="margin-top:10px">${fileBtn("ファイルを選んで読み込む", "restore", ".json,application/json")}</div>${msgLine()}</section></div>`;
 }
 
-/* ================= データフォルダの準備 ================= */
-const FOLDER_HINT = "C:\\Users\\Public\\Documents\\納品個数表データ";
+/* ================= 起動中・使えないときの画面 ================= */
 function gatePage() {
-  const msg = S.gateMsg ? notice("ご確認ください", esc(S.gateMsg), "", "danger") : "";
   if (S.gate === "loading") return `<div class="fatal"><p class="muted">読み込んでいます…</p></div>`;
-  if (S.gate === "unsupported") return `<div class="fatal">${head("SETUP", "この画面を使えません")}${notice("Microsoft Edge で開いてください", "このブラウザは、データフォルダへの保存に対応していません。Microsoft Edge（最新版）で開いてください。", "", "danger")}</div>`;
-  if (S.gate === "needperm") return `<div class="fatal">${head("DATA FOLDER", "データフォルダを開きます")}${msg}
-    <section class="card"><p>データフォルダ「<b>${esc(Store.name())}</b>」を開きます。下のボタンを押し、Edge の「このサイトにファイルの編集を許可しますか？」で<b>「許可する」</b>を選んでください。</p>
-    <p class="fine">セキュリティのため、Edge を開き直すたびに1回だけ確認されます。</p>
-    <div class="row" style="margin-top:12px">${btn("データフォルダを開く", "grantFolder", true)}${btn("別のフォルダを選ぶ", "pickFolder")}</div></section></div>`;
-  return `<div class="fatal">${head("FIRST SETUP", "データフォルダを選んでください")}${msg}
-    <section class="card"><p>このシステムのデータ（マスタ・売上データ・客注・設定）は、<b>PCの共有フォルダ</b>に保存し、全員（すべてのWindowsユーザー）で同じデータを使います。</p>
-    <ol style="line-height:1.9;margin:10px 0 0 1.2em;padding:0">
-      <li>下のボタンを押し、データフォルダ <b class="num">${esc(FOLDER_HINT)}</b> を選んで<b>「フォルダーの選択」</b><br>
-        <small>（「パブリックのドキュメント」の中。セットアップ.bat で作成済みです。ない場合はエクスプローラーで作ってください）</small></li>
-      <li>「このサイトにファイルの編集を許可しますか？」で<b>「許可する」</b></li>
-    </ol>
-    <p class="fine">2人目以降の人は、1人目が作ったフォルダを選ぶだけで、同じデータを使えます。外部には通信しません。</p>
-    <div class="row" style="margin-top:12px">${btn("データフォルダを選ぶ", "pickFolder", true)}</div></section></div>`;
+  return `<div class="fatal">${head("ERROR", "この画面を使えません")}${notice("データを開けませんでした", esc(S.gateMsg), "", "danger")}</div>`;
 }
-/** フォルダを選んで使い始める。change = 使用中に別のフォルダへ切り替える */
-async function pickFolder(change = false) {
-  S.gateMsg = "";
-  let h;
-  try { h = await Store.choose(); }
-  catch (e) { if (e.name !== "AbortError") S.gateMsg = e.message; return; }
-  const info = await Store.inspect(h);
-  if (!info.hasMasters && info.ours) { S.gateMsg = `フォルダ「${h.name}」には、このシステムのファイルが一部しかありません（masters.json がありません）。正しいフォルダを選んでください。`; return; }
-  if (!info.hasMasters && info.other && !confirm(`フォルダ「${h.name}」には、ほかのファイルが ${info.other}件 入っています。\nこのフォルダをデータフォルダにしますか？（専用の空のフォルダをおすすめします）`)) return;
-  if (info.hasMasters) {
-    if (change && !confirm(`フォルダ「${h.name}」にはデータがあります。このフォルダのデータに切り替えますか？`)) return;
-    await Store.use(h);
-    try { await loadAll(); }
-    catch (e) { S.gateMsg = e.message || String(e); if (!change) S.gate = "nofolder"; else S.banner = S.gateMsg; return; }
-  } else {
-    // 新しいフォルダ：今のデータ（切り替え時）か、v1.0 でブラウザ内に保存したデータを移す
-    let src = null;
-    if (change) src = "current";
-    else {
-      const legacy = await DB.loadLegacy();
-      if (legacy && confirm(`このWindowsユーザーのEdgeに、以前のデータ（商品 ${legacy.products.length}件・店舗 ${legacy.stores.length}件・センター ${legacy.centers.length}件・売上 ${legacy.sales.length}日分）があります。\nデータフォルダに移しますか？`)) {
-        src = "legacy";
-        setMasters({products: legacy.products, stores: legacy.stores, centers: legacy.centers, ...Object.fromEntries(legacy.settings.map(x => [x.name, x.value]))});
-        S.meta = legacy.settings.find(x => x.name === "meta")?.value || {backedAt: null, dirty: false};
-        S.data = Object.fromEntries(legacy.sales.map(ds => [ds.date, ds]));
-        S.orders = Object.fromEntries(legacy.orders.map(o => [o.id, o.qty]));
-      }
-    }
-    if (!src) { setMasters(null); S.meta = {backedAt: null, dirty: false}; S.data = {}; S.orders = {}; }
-    await Store.use(h);
-    await saveEverything();
-    if (src) S.banner = `データをフォルダ「${h.name}」に移しました。`;
-  }
-  S.date = datesDesc()[0] || null;
-  S.gate = null; S.page = "home"; S.sel.clear(); touch();
+/** v1.0 の形式で保存したデータがあれば、今の形式に移す（初回だけ） */
+async function migrateLegacy() {
+  if (!(await Store.isEmpty())) return;
+  const legacy = await DB.loadLegacy();
+  if (!legacy) return;
+  setMasters({products: legacy.products, stores: legacy.stores, centers: legacy.centers, ...Object.fromEntries(legacy.settings.map(x => [x.name, x.value]))});
+  S.meta = legacy.settings.find(x => x.name === "meta")?.value || {backedAt: null, dirty: false};
+  S.data = Object.fromEntries(legacy.sales.map(ds => [ds.date, ds]));
+  S.orders = Object.fromEntries(legacy.orders.map(o => [o.id, o.qty]));
+  await saveEverything();
 }
-async function grantFolder() {
-  S.gateMsg = "";
-  if (!(await Store.grant())) { S.gateMsg = "許可されませんでした。もう一度「データフォルダを開く」を押し、「許可する」を選んでください。"; return; }
-  try { await loadAll(); }
-  catch (e) { S.gateMsg = `データフォルダを読み込めませんでした（${e.message || e}）。フォルダが移動・削除されていないか確認し、「別のフォルダを選ぶ」から選び直してください。`; return; }
-  S.gate = null;
-}
-/** ほかの人の変更を取り込む（画面に戻ってきたとき） */
+/** 別のタブでの変更を取り込む（画面に戻ってきたとき） */
 let refreshing = false;
 async function refreshIfChanged() {
   if (S.gate || S.busy || refreshing) return;
   refreshing = true;
   try {
-    if (await Store.changed()) { await loadAll(); S.banner = "ほかの人が変更したデータを読み込みました。"; S.bannerKind = ""; render(); }
-  } catch (e) {
-    if (e?.name === "NotAllowedError") { S.gate = "needperm"; render(); }
-  } finally { refreshing = false; }
+    if (await Store.changed()) { await loadAll(); S.banner = "別のタブで変更されたデータを読み込みました。"; S.bannerKind = ""; render(); }
+  } catch (e) { console.error(e); } finally { refreshing = false; }
 }
 window.addEventListener("focus", refreshIfChanged);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshIfChanged(); });
@@ -537,25 +485,19 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) refr
 const routes = [["home", "メニュー", "毎日の作業"], ["import", "売上CSV取込"], ["check", "確認・客注入力"], ["print", "印刷"], ["products", "商品マスタ", "マスタ"], ["stores", "店舗マスタ"], ["centers", "センターマスタ"], ["settings", "部門・自社情報"], ["backup", "バックアップ", "その他"]];
 const PAGES = {home, import: importPage, check: checkPage, print: printPage, preview, products: productsPage, stores: storesPage, centers: centersPage, settings: settingsPage, backup: backupPage};
 function render(focus = false) {
-  $(".menu-note").innerHTML = S.gate ? "" : `データフォルダ：<b>${esc(Store.name())}</b><br>マスタを変更したらバックアップを書き出してください。`;
+  $(".menu-note").innerHTML = S.gate ? "" : "データはこのPCのEdgeの中に保存しています。マスタを変更したらバックアップを書き出してください。";
   if (S.gate) { nav.innerHTML = ""; main.innerHTML = gatePage(); main.querySelector("h1")?.focus(); return; }
   const iss = issues(), cnt = {products: iss.filter(i => i.k === "p" || i.k === "pn").length, stores: iss.filter(i => i.k === "s").length, centers: iss.filter(i => i.k === "c").length, backup: S.meta.dirty ? "!" : 0};
   nav.innerHTML = routes.map(([p, t, g], i) => `${g ? `<div class="grp">${g}</div>` : ""}<button type="button" data-act="go:${p}" ${S.page === p || (p === "print" && S.page === "preview") ? 'aria-current="page"' : ""}><span class="ix">${String(i + 1).padStart(2, "0")}</span>${t}${cnt[p] ? `<span class="dot">${cnt[p]}</span>` : ""}</button>`).join("");
   const banner = S.banner ? `<div class="noprint">${notice(S.bannerKind === "danger" ? "保存できませんでした" : "お知らせ", esc(S.banner), btn("閉じる", "dismiss", false, "", "sm"), S.bannerKind)}</div>` : "";
-  main.innerHTML = banner + PAGES[S.page]() + `<footer class="design-note noprint"><span>納品個数表作成システム ${APP_VERSION}</span><span>データフォルダ：${esc(Store.name())}</span></footer>`;
+  main.innerHTML = banner + PAGES[S.page]() + `<footer class="design-note noprint"><span>納品個数表作成システム ${APP_VERSION}</span><span>データはこのPCのEdgeの中に保存しています</span></footer>`;
   if (focus) { main.querySelector("h1")?.focus(); window.scrollTo(0, 0); }
 }
 function go(p) { S.page = p; S.msg = ""; S.msgKind = ""; S.xl = null; S.banner = ""; render(true); }
-function showFatal(text) {
-  main.innerHTML = `<div class="fatal">${notice("この画面を使えません", esc(text), "", "danger")}</div>`;
-}
 
 /* ================= 操作 ================= */
 const ACTIONS = {
   go,
-  async pickFolder() { await pickFolder(false); },
-  async changeFolder() { await pickFolder(true); },
-  async grantFolder() { await grantFolder(); },
   date(d) { S.date = d; S.sel.clear(); S.lastImport = null; touch(); go("check"); },
   async apply() { const {ds, file} = S.pending; S.pending = null; await applySales(ds, file); },
   cancel() { S.pending = null; },
@@ -795,13 +737,14 @@ for (const name of ["dragover", "dragleave", "drop"]) document.addEventListener(
 (async () => {
   try {
     await DB.open();
-    if (!Store.supported()) { S.gate = "unsupported"; render(); return; }
-    S.gate = await Store.restore();
-    if (S.gate === "ready") { await loadAll(); S.gate = null; }
+    try { await navigator.storage?.persist?.(); } catch {}    // ブラウザが容量不足のときに消さないよう依頼する
+    await migrateLegacy();
+    await loadAll();
+    S.gate = null;
   } catch (e) {
     console.error(e);
-    S.gate = "nofolder";
-    S.gateMsg = `データフォルダを開けませんでした（${e.message || e}）。フォルダが移動・削除されていないか確認し、もう一度選んでください。InPrivate ウィンドウでは使えません。`;
+    S.gate = "error";
+    S.gateMsg = `データの保存領域を開けませんでした（${e.message || e}）。InPrivate ウィンドウでは使えません。通常のEdgeウィンドウで開いてください。`;
   }
   render();
 })();
