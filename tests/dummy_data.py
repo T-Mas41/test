@@ -117,7 +117,6 @@ SALES = [
     dict(store="20005561", tdate="20261109", order_no="7227302", own_code=CUT, qty=6, wt=1.8, amt=12400),
     dict(store="20005561", tdate="20261107", order_no="7227290", own_code=CUT, qty=3, wt=0.9, amt=5400),
     dict(store="20005552", tdate="20261101", order_no="7218832", own_code=TORT, qty=10, wt=0, amt=3020),
-    dict(store="20005552", tdate="20261031", order_no="7200000", own_code=BEEF, qty=1, wt=0.2, amt=1338),
     dict(store="20005552", tdate="20261105", order_no="7227400", own_code=BEEF, qty=-1, wt=-0.2, amt=-1338),
 ]
 

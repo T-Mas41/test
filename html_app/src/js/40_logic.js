@@ -89,7 +89,7 @@
       const rv = readValues(g, SALES_FIELDS);
       if (rv.error) { stats.error++; errors.push({ file: '売上', row: i + 1, ...rv.error }); continue; }
       const { tdate: td, qty: q, wt: w, amt: a } = rv.values;
-      if (td < dfrom || td > dto) { stats.out_of_period++; continue; }
+      if (dfrom && (td < dfrom || td > dto)) { stats.out_of_period++; continue; }
       // 部署(部門コード・部門略称)を照合対象の行から集める
       const dc = text(g('dept'));
       if (dc || text(g('dept_name'))) {
@@ -346,7 +346,7 @@
       const rv = readValues(g, fields);
       if (rv.error) { stats.error++; errors.push({ file: '受領', row: i + 1, ...rv.error }); continue; }
       const td = rv.values.tdate, q = rv.values.qty || 0, w = rv.values.wt || 0, a = rv.values.amt;
-      if (td < dfrom || td > dto) { stats.out_of_period++; continue; }
+      if (dfrom && (td < dfrom || td > dto)) { stats.out_of_period++; continue; }
       const store = code(g('store')), pc = code(g('partner_code'));
       const [own, ownName, st, note] = conv.convert(store, pc);
       if (st === 'none') stats.conv_none++; else if (st === 'multi') stats.conv_multi++;
@@ -372,8 +372,9 @@
   const MAX_ERRORS = 500;
 
   /** ファイルを読み込み、下書き(未保存)を返す。確定は confirm。 */
-  RM.stage = async ({ dateFrom, dateTo, salesName, salesBuf, receiptName, receiptBuf, parentId, onProgress }) => {
-    if (dateFrom > dateTo) throw new ReadError('期間の From が To より後になっています。');
+  // 期間は指定しない: 取り込んだデータに含まれる全期間で照合し、照合期間はデータの最小〜最大の取引日付とする
+  RM.stage = async ({ salesName, salesBuf, receiptName, receiptBuf, parentId, onProgress }) => {
+    const dateFrom = null, dateTo = null;
     onProgress && onProgress('売上データを読み込んでいます…');
     const s = await parseSales(salesBuf, dateFrom, dateTo, n => onProgress && onProgress(`売上データを読み込んでいます…(${n.toLocaleString()}行)`));
     const cust = s.cust;
@@ -390,8 +391,11 @@
     let custName = s.custName;
     if (!custName) custName = ((await RM.ledgerCustomers()).find(c => c[0] === cust) || [, ''])[1] || '';
     const errors = s.errors.concat(r.errors);
+    const all = s.lines.concat(r.lines).map(x => x.tdate).sort();
+    if (!all.length) throw new ReadError('照合できる行がありません(売上データ・受領データとも、読み込める行がありませんでした)。');
+    const period = [all[0], all[all.length - 1]];
     return {
-      parent_id: parentId || null, cust, cust_name: custName, date_from: dateFrom, date_to: dateTo,
+      parent_id: parentId || null, cust, cust_name: custName, date_from: period[0], date_to: period[1],
       sales_file: salesName, receipt_file: receiptName, layout_name: lay.name, created_at: now(),
       stats: { sales: s.stats, receipt: r.stats, error_count: errors.length, error_groups: groupErrors(errors), layout_assigned: assigned, ledger_empty: !led.meta },
       depts: s.depts, errors: errors.slice(0, MAX_ERRORS), sales: s.lines, receipt: r.lines,

@@ -155,17 +155,14 @@ ${head('照合一覧', `全 ${all.length}件 ・ 未確認の差異 ${unc}件(${
     const std = (await RM.layouts()).find(l => l.is_standard);
     const lmap = Object.fromEntries((await RM.layouts()).map(l => [l.id, l.name]));
     return { nav: 'new', title: parent ? '再取込・再照合' : '新規照合', html: `
-${head(parent ? '再取込・再照合' : '新規照合', '期間を指定して、売上データと受領データを取り込みます(販売先は売上データから自動で判定)')}
+${head(parent ? '再取込・再照合' : '新規照合', '売上データと受領データを取り込みます(期間・販売先はデータから自動で判定)')}
 ${meta ? '' : '<div class="msg msg-warn">販売台帳が未取込です。受領データの商品コードがすべて「変換不可」になります。先に<a href="#/ledger">販売台帳</a>を取り込んでください。</div>'}
 <form data-form="new" style="display:flex;flex-direction:column;gap:18px;max-width:1100px">
 ${parent ? `<input type="hidden" name="parent" value="${parent.id}">` : ''}
 <section class="card">
-  <h2><span class="step">1</span>照合条件(期間)</h2>
-  <div class="filters">
-    ${parent ? `<div class="lbl">販売先(再取込元)<div class="fld" style="display:flex;align-items:center;min-width:220px">${h(parent.cust)} ${h(parent.cust_name || '')}</div></div>` : ''}
-    <label class="lbl">取引日付 From<input class="fld" name="from" required placeholder="YYYY/MM/DD" value="${parent ? fmtDate(parent.date_from) : ''}" style="width:150px"></label>
-    <label class="lbl">取引日付 To<input class="fld" name="to" required placeholder="YYYY/MM/DD" value="${parent ? fmtDate(parent.date_to) : ''}" style="width:150px"></label>
-  </div>
+  <h2><span class="step">1</span>照合条件</h2>
+  ${parent ? `<div class="filters"><div class="lbl">販売先(再取込元)<div class="fld" style="display:flex;align-items:center;min-width:220px">${h(parent.cust)} ${h(parent.cust_name || '')}</div></div></div>` : ''}
+  <div class="sub"><strong>期間の指定はありません。取り込んだファイルのすべての行(すべての日付)で照合します</strong>。照合期間は、データに含まれる取引日付の最初の日〜最後の日になります。</div>
   <div class="sub"><strong>販売先は、取り込んだ売上データの販売先コードから自動で判定します</strong>(1つの売上データに複数の販売先が含まれている場合はエラーになります)。</div>
   <div class="sub">使用する受領レイアウト:判定した販売先に割当があればそのレイアウト、なければ <strong>${h(std ? std.name : '(標準未設定)')}</strong>。
   ${asg.length ? '割当のある販売先:' + asg.map(a => `${h(a.cust)}→${h(lmap[a.layout_id] || '')}`).join('、') : ''}</div>
@@ -187,13 +184,13 @@ ${parent ? `<input type="hidden" name="parent" value="${parent.id}">` : ''}
     if (!draft) return { redirect: '/new' };
     const m = draft, s = m.stats.sales, r = m.stats.receipt, st = m.stats;
     const kv = x => `<div class="kv"><div>データ行</div><div>${fAmt(x.total)}行</div><div>照合対象</div><div><strong>${fAmt(x.target)}行</strong></div>
-      <div>対象外</div><div>他の販売先 ${fAmt(x.other_cust)}行 / 期間外 ${fAmt(x.out_of_period)}行</div>
+      <div>対象外</div><div>他の販売先 ${fAmt(x.other_cust)}行</div>
       <div>読み飛ばし</div><div>${fAmt(x.skipped_blank)}行(空行・合計行など)</div><div>エラー</div><div>${x.error ? `<span class="neg">${x.error}行</span>` : 'なし'}</div></div>`;
     return { nav: 'new', title: '取込結果の確認', html: `
 ${head('取込結果の確認', '件数・エラー・変換警告を確認してから照合を実行します')}
 <div class="info">
   <div><div class="k">販売先</div><div class="v">${h(m.cust)} ${h(m.cust_name)}</div></div>
-  <div><div class="k">期間(取引日付)</div><div class="v">${fmtDate(m.date_from)}〜${fmtDate(m.date_to)}</div></div>
+  <div><div class="k">照合期間(データに含まれる取引日付)</div><div class="v">${fmtDate(m.date_from)}〜${fmtDate(m.date_to)}</div></div>
   <div><div class="k">受領レイアウト</div><div class="v">${h(m.layout_name)}${st.layout_assigned ? '' : '(割当なし→標準)'}</div></div>
   ${m.parent_id ? '<div><div class="k">再取込</div><div class="v">既存の照合を置き換えます</div></div>' : ''}
 </div>
@@ -554,14 +551,12 @@ ${head('バックアップ・復元', 'データはこのPCのブラウザ内に
     'result-filter': async (f, fd) => go(f.dataset.base.slice(1) + qs({ view: f.dataset.view, fdate: fd.get('fdate'), fstore: fd.get('fstore'), forder: fd.get('forder'),
       only_diff: fd.get('only_diff'), only_unc: fd.get('only_unc'), q: fd.get('q') })),
     'new': async (f, fd) => {
-      let df, dtt;
-      try { df = RM.date(String(fd.get('from')).trim()); dtt = RM.date(String(fd.get('to')).trim()); } catch (_) { throw new RM.ReadError('期間を YYYY/MM/DD で入力してください。'); }
       const parentId = fd.get('parent') ? +fd.get('parent') : null;
       const parent = parentId ? await RM.getMatch(parentId) : null;
       const s = await readFile(f.querySelector('input[name=sales]')), r = await readFile(f.querySelector('input[name=receipt]'));
       if (!s || !r) throw new RM.ReadError('売上データと受領データの両方を選択してください。');
       busy(true, 'ファイルを読み込んでいます…');
-      draft = await RM.stage({ dateFrom: df, dateTo: dtt, salesName: s.name, salesBuf: s.buf,
+      draft = await RM.stage({ salesName: s.name, salesBuf: s.buf,
         receiptName: r.name, receiptBuf: r.buf, parentId, onProgress: t => busy(true, t) });
       busy(false);
       go('/review');

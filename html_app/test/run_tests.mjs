@@ -24,7 +24,7 @@ async function test(name, fn) {
 }
 
 async function setupMatch(receiptName = 'デモ_受領データ_標準.xlsx', parentId = null) {
-  const d = await RM.stage({ dateFrom: '2026-11-01', dateTo: '2026-11-10', salesName: 's.xlsx', salesBuf: rd('デモ_売上データ.xlsx'),
+  const d = await RM.stage({ salesName: 's.xlsx', salesBuf: rd('デモ_売上データ.xlsx'),
     receiptName, receiptBuf: rd(receiptName), parentId });
   return [await RM.confirm(d), d];
 }
@@ -46,7 +46,9 @@ await test('full flow (same expectations as Python version)', async () => {
   assert.equal(draft.stats.receipt.conv_none, 1); assert.equal(draft.stats.receipt.conv_multi, 1);
   assert.equal(draft.cust, '20005525'); assert.equal(draft.cust_name, 'H');
   assert.deepEqual(draft.depts, [{ code: '95000268', name: '長野広域販売部', rows: 7 }]);
-  assert.equal(draft.stats.sales.out_of_period, 1);
+  // 期間は指定せず、データに含まれる取引日付の最初〜最後(売上 11/01〜11/09、受領 11/01〜11/08)
+  assert.deepEqual([draft.date_from, draft.date_to], ['2026-11-01', '2026-11-09']);
+  assert.equal(draft.stats.sales.out_of_period, 0);
   const t = await RM.totals(id);
   assert.equal(t.s_rows, 7); assert.equal(t.r_rows, 6);
   assert.equal(t.s[0], 12720 + 2660 + 40000 + 12400 + 5400 + 3020 - 1338);
@@ -103,8 +105,8 @@ await test('full flow (same expectations as Python version)', async () => {
   assert.equal(m.slip_diff_rows, 4); assert.equal(m.unchecked_rows, 3); assert.equal(m.total_diff_amt, -4082);
   assert.equal((await RM.aggregate(id, 'slip')).find(r => r.k1 === '7227290').comment, '受領漏れ連絡済');
 
-  assert.equal(RM.reportFileName(m), '受領照合_95000268_長野広域販売部_20005525_H_20261101-20261110.xlsx');
-  assert.equal(RM.reportFileName({ ...m, depts: [{ code: '2', name: 'B部', rows: 9 }, { code: '1', name: 'A部', rows: 1 }] }), '受領照合_2_B部_20005525_H_20261101-20261110.xlsx');
+  assert.equal(RM.reportFileName(m), '受領照合_95000268_長野広域販売部_20005525_H_20261101-20261109.xlsx');
+  assert.equal(RM.reportFileName({ ...m, depts: [{ code: '2', name: 'B部', rows: 9 }, { code: '1', name: 'A部', rows: 1 }] }), '受領照合_2_B部_20005525_H_20261101-20261109.xlsx');
   assert.equal(RM.reportFileName({ cust: '1', cust_name: 'A/B:C', date_from: '2026-11-01', date_to: '2026-11-30' }), '受領照合_1_A\uff0fB\uff1aC_20261101-20261130.xlsx');
   assert.equal(RM.reportFileName({ cust: '1', cust_name: '', date_from: '2026-11-01', date_to: '2026-11-30' }), '受領照合_1_20261101-20261130.xlsx');
   // Excelレポート(openpyxlでの検証は別スクリプト)
@@ -113,7 +115,7 @@ await test('full flow (same expectations as Python version)', async () => {
   const buf = new Uint8Array(await blob.arrayBuffer());
   const back = await RM.readXlsx(buf, { sheetName: '伝票別' });
   assert.equal(back[0][1], '販売先:20005525 H');
-  assert.equal(back[1][1], '照合期間:2026/11/01 〜 2026/11/10');
+  assert.equal(back[1][1], '照合期間:2026/11/01 〜 2026/11/09');
   assert.deepEqual(back[3].slice(1), ['相手先注文番号', '取引日付', '店舗コード', '店舗名', '売上 金額', '受領 金額', '差異 金額', '判定']);
   const row = back.find(r => r[1] === '7227290');
   assert.deepEqual(Array.from(row.slice(1, 9)), ['7227290', '2026/11/07', '20005561', '松本店', 5400, undefined, 5400, '自社のみ']);
@@ -134,7 +136,7 @@ await test('full flow (same expectations as Python version)', async () => {
   assert.deepEqual(itemTotal.slice(4, 13), [50, 10.855, 74862, 50, 10.82, 78944, 0, 0.035, -4082]);
   const summary = await RM.readXlsx(buf, { sheetName: 'サマリ' });
   assert.deepEqual([summary[2][1], summary[2][2]], ['販売先', '20005525  H']);
-  assert.deepEqual([summary[3][1], summary[3][2]], ['照合期間', '2026/11/01 〜 2026/11/10']);
+  assert.deepEqual([summary[3][1], summary[3][2]], ['照合期間', '2026/11/01 〜 2026/11/09']);
   assert.deepEqual([summary[4][1], summary[4][2]], ['部署', '95000268  長野広域販売部']);
   const ci = summary.findIndex(r => r[1] === '売上額(自社)');
   assert.deepEqual(summary[ci + 1].slice(1, 4), [74862, 78944, -4082]);
@@ -166,18 +168,18 @@ await test('BMS CSV layout via assignment', async () => {
 });
 
 await test('multiple customers in sales data is an error', async () => {
-  await assert.rejects(RM.stage({ dateFrom: '2026-11-01', dateTo: '2026-11-10', salesName: 's', salesBuf: rd('デモ_売上データ_複数販売先.xlsx'),
-    receiptName: 'r', receiptBuf: rd('デモ_受領データ_標準.xlsx') }), /複数の販売先コード.*20005525 H:8行.*20009999 H:1行/);
+  await assert.rejects(RM.stage({ salesName: 's', salesBuf: rd('デモ_売上データ_複数販売先.xlsx'),
+    receiptName: 'r', receiptBuf: rd('デモ_受領データ_標準.xlsx') }), /複数の販売先コード.*20005525 H:7行.*20009999 H:1行/);
 });
 
 await test('sales layout check and receipt errors', async () => {
-  await assert.rejects(RM.stage({ dateFrom: '2026-11-01', dateTo: '2026-11-10', salesName: 'x', salesBuf: rd('デモ_受領データ_標準.xlsx'),
+  await assert.rejects(RM.stage({ salesName: 'x', salesBuf: rd('デモ_受領データ_標準.xlsx'),
     receiptName: 'r', receiptBuf: rd('デモ_受領データ_標準.xlsx') }), /売上データのレイアウトが想定と異なります/);
   // 受領に不正な日付の行と合計行を足したファイル
   const blob = await RM.writeXlsx([{ name: 'S', rows: [RM.STANDARD_RECEIPT_HEADERS.map(v => ({ v })),
     Array.from({ length: 45 }, (_, i) => ({ v: { 1: '2026/13/45', 4: '7000001', 13: '2721327000000', 7: 100 }[i] ?? null })),
     Array.from({ length: 45 }, (_, i) => ({ v: i === 7 ? 999999 : null }))] }]);
-  const d = await RM.stage({ dateFrom: '2026-11-01', dateTo: '2026-11-10', salesName: 's', salesBuf: rd('デモ_売上データ.xlsx'),
+  const d = await RM.stage({ salesName: 's', salesBuf: rd('デモ_売上データ.xlsx'),
     receiptName: 'r', receiptBuf: new Uint8Array(await blob.arrayBuffer()) });
   assert.equal(d.stats.receipt.error, 1); assert.match(d.errors[0].msg, /日付として読めません/);
   assert.equal(d.stats.receipt.skipped_blank, 1);
@@ -193,7 +195,7 @@ await test('placeholder values, error details and wrong layout check', async () 
     row({ 2: '20261104', 3: '20005552', 5: '7227152', 8: 'abc', 14: '2721327000000' }),
     row({ 2: '20261104', 3: '20005552', 5: '7227153', 8: 'xyz', 14: '2721327000000' }),
     row({ 2: '2026/13/45', 3: '20005552', 5: '7227154', 8: 100, 14: '2721327000000' })] }]);
-  const d = await RM.stage({ dateFrom: '2026-11-01', dateTo: '2026-11-10', salesName: 's', salesBuf: rd('デモ_売上データ.xlsx'),
+  const d = await RM.stage({ salesName: 's', salesBuf: rd('デモ_売上データ.xlsx'),
     receiptName: 'r', receiptBuf: new Uint8Array(await blob.arrayBuffer()) });
   assert.equal(d.stats.receipt.target, 1);   // 「_」は0として読める
   assert.equal(d.stats.receipt.error, 3);
@@ -202,7 +204,7 @@ await test('placeholder values, error details and wrong layout check', async () 
   assert.deepEqual([g[0].field, g[0].col, g[0].count, g[0].rows, g[0].values], ['金額', 8, 2, [3, 4], ['abc', 'xyz']]);
   assert.deepEqual([g[1].field, g[1].reason, g[1].count], ['取引日付', '日付として読めない値', 1]);
   // 間違ったレイアウトのファイル(売上データを受領データとして選んだ)は、見出しの検査で止める
-  await assert.rejects(RM.stage({ dateFrom: '2026-11-01', dateTo: '2026-11-10', salesName: 's', salesBuf: rd('デモ_売上データ.xlsx'),
+  await assert.rejects(RM.stage({ salesName: 's', salesBuf: rd('デモ_売上データ.xlsx'),
     receiptName: 'r', receiptBuf: rd('デモ_売上データ.xlsx') }), /見出しが、使用するレイアウト「標準レイアウト」と一致しません.*2列目\(取引日付\):ファイル「伝票管理番号」/);
 });
 
