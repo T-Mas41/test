@@ -214,7 +214,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
     <div class="grp">データ管理</div>
     <a href="#/backup" data-nav="backup">バックアップ・復元</a>
   </nav>
-  <div class="side-foot"><span class="lock">ローカル専用</span> <span class="lock">外部通信なし</span><br>データ保存先:このPCのブラウザ内<br>版 2026.11.27</div>
+  <div class="side-foot"><span class="lock">ローカル専用</span> <span class="lock">外部通信なし</span><br>データ保存先:このPCのブラウザ内<br>版 2026.12.08</div>
 </aside>
 <main class="main" id="view"><div class="sub">読み込んでいます…</div></main>
 </div>
@@ -851,7 +851,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 
   // ================================================================ 売上(固定レイアウト・188列、列は位置で特定)
   // 自社商品コードは「商品識別コード」(9桁・50列目)を使う
-  RM.SALES_COLS = { cust: 7, cust_name: 8, store: 81, store_name: 82, tdate: 137, order_no: 35, own_code: 50, name: 10, qty: 33, wt: 32, amt: 58, slip_no: 18 };
+  RM.SALES_COLS = { cust: 7, cust_name: 8, store: 81, store_name: 82, tdate: 137, order_no: 35, own_code: 50, name: 10, qty: 33, wt: 32, amt: 58, slip_no: 18, sales_date: 25 };
 
   function checkHeaders(header, cols, expected, label) {
     const errs = [];
@@ -863,6 +863,8 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
   }
 
   const hasAny = r => !!r.any || r.some(v => !isBlank(v));
+  // 表示用の日付(読めなければ元の文字のまま。エラーにはしない)
+  const optDate = v => { if (isBlank(v)) return ''; try { return date(v); } catch (_) { return text(v); } };
   // 自社商品コード(商品識別コード)は9桁。Excelで数値になり先頭ゼロが落ちた場合は補う
   const ownCode = v => { const s = text(v).normalize('NFKC').trim(); return /^\d{1,8}$/.test(s) ? s.padStart(9, '0') : s; };
   RM.ownCode = ownCode;
@@ -904,7 +906,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
       const { tdate: td, qty: q, wt: w, amt: a } = rv.values;
       if (td < dfrom || td > dto) { stats.out_of_period++; continue; }
       lines.push({ row_no: i + 1, store: code(g('store')), store_name: text(g('store_name')), tdate: td, order_no: code(g('order_no')),
-        slip_no: text(g('slip_no')), own_code: ownCode(g('own_code')), name: text(g('name')), qty: toMilli(q), wt: toMilli(w), amt: toAmount(a) });
+        slip_no: text(g('slip_no')), sales_date: optDate(g('sales_date')), own_code: ownCode(g('own_code')), name: text(g('name')), qty: toMilli(q), wt: toMilli(w), amt: toAmount(a) });
     }
     stats.target = lines.length;
     return { lines, errors, stats, cust, custName: info.name };
@@ -1252,7 +1254,9 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
       const kv = keys.map(k => x[k]);
       const key = kv.join('|');
       let a = m.get(key);
-      if (!a) { a = { key: kv, a: 0, q: 0, w: 0, n: 0, sname: '', iname: '', dates: new Set(), stores: new Set() }; m.set(key, a); }
+      if (!a) { a = { key: kv, a: 0, q: 0, w: 0, n: 0, sname: '', iname: '', dates: new Set(), stores: new Set(), slips: new Set(), sdates: new Set() }; m.set(key, a); }
+      if (x.slip_no) a.slips.add(x.slip_no);
+      if (x.sales_date) a.sdates.add(x.sales_date);
       a.a += x.amt; a.q += x.qty; a.w += x.wt; a.n++;
       if (x.store_name && (!a.sname || x.store_name > a.sname)) a.sname = x.store_name;
       const nm = isReceipt ? (x.own_name || x.name) : x.name;
@@ -1414,10 +1418,11 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
     const top = label => [[{ v: custTitle, s: st(0, 0, 9) }], [{ v: period, s: st(0, 0, 10) }], [{ v: label, s: st(0, 0, 4) }]];
     for (const [view, v] of Object.entries(RM.VIEWS)) {
       const ms = RM.measures(view);
-      const head = v.heads.concat(...['売上', '受領', '差異'].map(g => ms.map(x => `${g} ${x.label}`)), ['判定']);
+      const extra = view === 'dsi' ? ['売上伝票番号', '売上日付'] : [];  // 自社売上データの情報(判定の後ろ)
+      const head = v.heads.concat(...['売上', '受領', '差異'].map(g => ms.map(x => `${g} ${x.label}`)), ['判定'], extra);
       const rows = top(`${v.label}の照合結果(差異 = 売上 − 受領)`);
       // 見出しの色: キー列・判定=紫、売上=青、受領=オレンジ、差異=濃い灰紫
-      rows.push(v.heads.map(H).concat(...[11, 12, 13].map(k => ms.map(x => ({ v: '', s: st(0, 0, k) }))), [H('判定')]));
+      rows.push(v.heads.map(H).concat(...[11, 12, 13].map(k => ms.map(x => ({ v: '', s: st(0, 0, k) }))), [H('判定')], extra.map(() => ({ v: '', s: st(0, 0, 11) }))));
       head.forEach((t, i) => { rows[rows.length - 1][i].v = t; });
       const data = await RM.aggregate(id, view);
       const tot = { s: [0, 0, 0], r: [0, 0, 0], d: [0, 0, 0] };
@@ -1425,6 +1430,10 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
         const f = FILL[r.judge] || 0, out = r.cells.map((c, i) => C((r.tips && r.tips[i]) || c, f));
         for (const tr of [r.s, r.r, r.d]) for (const x of ms) out.push(tr ? C(mval(tr, x), f, qfmt(x, mval(tr, x))) : C(null, f));
         out.push(C(r.judge_short, f));
+        if (extra.length) {
+          const sv = r.srow;
+          out.push(C(sv ? [...sv.slips].sort().join('、') : '', f), C(sv ? [...sv.sdates].sort().map(fmtDate).join('、') : '', f));
+        }
         rows.push(out);
         for (let i = 0; i < 3; i++) { tot.s[i] += r.s ? r.s[i] : 0; tot.r[i] += r.r ? r.r[i] : 0; tot.d[i] += r.d[i]; }
       }
@@ -1433,11 +1442,12 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
       for (let i = 1; i < v.heads.length; i++) totRow.push({ v: '', s: st(0, 0, 8) });
       for (const arr of [tot.s, tot.r, tot.d]) for (const x of ms) totRow.push({ v: mval(arr, x), s: st(0, qfmt(x, mval(arr, x)), 8) });
       totRow.push({ v: tot.d[0] === 0 ? '一致' : '差異あり', s: st(0, 0, 8) });
+      for (const _ of extra) totRow.push({ v: '', s: st(0, 0, 8) });
       rows.push(totRow);
       const kw = { day: [14], store: [14, 12, 20], slip: [16, 14, 12, 20], dsi: [12, 14, 12, 16, 12, 28], item: [14, 12, 30] }[view];
       sheets.push({ name: v.label.replace('伝票番号別', '伝票別'), freeze: true, freezeRows: hr, filter: true, rows,
         filterRef: `A${hr}:${RM.colName(head.length)}${last}`,
-        widths: kw.concat(Array(ms.length * 3).fill(ms.length > 1 ? 11 : 14), [v.full ? 22 : 10]) });
+        widths: kw.concat(Array(ms.length * 3).fill(ms.length > 1 ? 11 : 14), [v.full ? 22 : 10], extra.length ? [16, 13] : []) });
     }
     const wrows = top('商品コードを変換できなかった受領明細').concat([['種別', '取引日付', '相手先注文番号', '店舗', '相手先商品コード', '商品名(受領)', '採用した自社商品コード', '備考', '受領 数量', '受領 重量', '受領 金額', '受領ファイル行'].map(H)]);
     for (const w of await RM.warnings(id)) {

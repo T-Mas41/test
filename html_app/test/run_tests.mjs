@@ -118,7 +118,14 @@ await test('full flow (same expectations as Python version)', async () => {
   const totalRow = back[back.length - 1];
   assert.equal(totalRow[1], '合計(7件)');
   assert.deepEqual(totalRow.slice(5, 8), [74862, 78944, -4082]);
-  assert.ok((await RM.readXlsx(buf, { sheetName: '日別伝票商品別' }))[3].includes('店舗名'));
+  const dsiSheet = await RM.readXlsx(buf, { sheetName: '日別伝票商品別' });
+  assert.ok(dsiSheet[3].includes('店舗名'));
+  // 判定の後ろに、自社売上データの売上伝票番号・売上日付
+  assert.deepEqual(dsiSheet[3].slice(-3), ['判定', '売上伝票番号', '売上日付']);
+  const dr = dsiSheet.find(r => r[2] === '7227151');
+  assert.deepEqual(dr.slice(-3), ['差異あり', '0057095328', '2026/11/04']);
+  const dRonly = dsiSheet.find(r => r[2] === '7227295');   // 受領のみの行は空欄
+  assert.equal(dRonly[16], '受領のみ'); assert.equal(dRonly[17] || '', ''); assert.equal(dRonly[18] || '', '');
   const itemSheet = await RM.readXlsx(buf, { sheetName: '日別商品別' });
   assert.deepEqual(itemSheet[3].slice(4, 13), ['売上 数量', '売上 重量', '売上 金額', '受領 数量', '受領 重量', '受領 金額', '差異 数量', '差異 重量', '差異 金額']);
   const itemTotal = itemSheet[itemSheet.length - 1];
