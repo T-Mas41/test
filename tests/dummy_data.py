@@ -48,6 +48,7 @@ def sales_xlsx(lines):
         r[153] = CUST  # 2つ目の販売先コード列(抽出条件)も埋めておく
         r[SALES_ID_COL - 1] = ID_CODES.get(x["own_code"], "")
         r[24] = x.get("sales_date", x["tdate"])  # 売上伝票日付
+        r[4], r[5] = x.get("dept", "95000268"), x.get("dept_name", "長野広域販売部")  # 部門コード・部門略称
         rows.append(r)
     return _xlsx(SALES_HEADERS, rows)
 

@@ -851,7 +851,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 
   // ================================================================ 売上(固定レイアウト・188列、列は位置で特定)
   // 自社商品コードは「商品識別コード」(9桁・50列目)を使う
-  RM.SALES_COLS = { cust: 7, cust_name: 8, store: 81, store_name: 82, tdate: 137, order_no: 35, own_code: 50, name: 10, qty: 33, wt: 32, amt: 58, slip_no: 18, sales_date: 25 };
+  RM.SALES_COLS = { cust: 7, cust_name: 8, store: 81, store_name: 82, tdate: 137, order_no: 35, own_code: 50, name: 10, qty: 33, wt: 32, amt: 58, slip_no: 18, sales_date: 25, dept: 5, dept_name: 6 };
 
   function checkHeaders(header, cols, expected, label) {
     const errs = [];
@@ -895,7 +895,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
     }
     const [cust, info] = [...custs.entries()][0];
     if (!cust) throw new ReadError('売上データの販売先コード(7列目)が空欄です。');
-    const lines = [], errors = [];
+    const lines = [], errors = [], depts = new Map();
     const stats = { total: 0, target: 0, skipped_blank: 0, other_cust: 0, out_of_period: 0, error: 0 };
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i], g = k => cell(r, C[k]);
@@ -905,11 +905,17 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
       if (rv.error) { stats.error++; errors.push({ file: '売上', row: i + 1, ...rv.error }); continue; }
       const { tdate: td, qty: q, wt: w, amt: a } = rv.values;
       if (td < dfrom || td > dto) { stats.out_of_period++; continue; }
+      // 部署(部門コード・部門略称)を照合対象の行から集める
+      const dc = text(g('dept'));
+      if (dc || text(g('dept_name'))) {
+        if (!depts.has(dc)) depts.set(dc, { code: dc, name: text(g('dept_name')), rows: 0 });
+        depts.get(dc).rows++;
+      }
       lines.push({ row_no: i + 1, store: code(g('store')), store_name: text(g('store_name')), tdate: td, order_no: code(g('order_no')),
         slip_no: text(g('slip_no')), sales_date: optDate(g('sales_date')), own_code: ownCode(g('own_code')), name: text(g('name')), qty: toMilli(q), wt: toMilli(w), amt: toAmount(a) });
     }
     stats.target = lines.length;
-    return { lines, errors, stats, cust, custName: info.name };
+    return { lines, errors, stats, cust, custName: info.name, depts: [...depts.values()].sort((a, b) => b.rows - a.rows || a.code.localeCompare(b.code)) };
   }
 
   // ================================================================ 販売台帳
@@ -1203,7 +1209,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
       parent_id: parentId || null, cust, cust_name: custName, date_from: dateFrom, date_to: dateTo,
       sales_file: salesName, receipt_file: receiptName, layout_name: lay.name, created_at: now(),
       stats: { sales: s.stats, receipt: r.stats, error_count: errors.length, error_groups: groupErrors(errors), layout_assigned: assigned, ledger_empty: !led.meta },
-      errors: errors.slice(0, MAX_ERRORS), sales: s.lines, receipt: r.lines,
+      depts: s.depts, errors: errors.slice(0, MAX_ERRORS), sales: s.lines, receipt: r.lines,
     };
   };
 
@@ -1401,7 +1407,8 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
     const info = (label, v) => [{ v: label, s: st(0, 0, 16) }, C(v), C('')];
     const sum = [[{ v: '受領照合レポート', s: st(0, 0, 3) }], [],
       [H('販売先')].concat(box(`${m.cust}  ${m.cust_name || ''}`.trim(), 14)),
-      [H('照合期間')].concat(box(`${fmtDate(m.date_from)} 〜 ${fmtDate(m.date_to)}`, 15)), [],
+      [H('照合期間')].concat(box(`${fmtDate(m.date_from)} 〜 ${fmtDate(m.date_to)}`, 15)),
+      [H('部署')].concat(box(m.depts ? (m.depts.map(d => `${d.code}  ${d.name}`.trim()).join(' / ') || '(売上データに部署なし)') : '(再取込すると表示されます)', 15)), [],
       info('売上データ', `${m.sales_file}(${t.s_rows.toLocaleString()}行)`),
       info('受領データ', `${m.receipt_file}(${t.r_rows.toLocaleString()}行・${m.layout_name})`),
       info('照合日時', (m.matched_at || '').replace(/-/g, '/')), info('出力日時', now().replace(/-/g, '/')), [],
@@ -1411,8 +1418,8 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
       [H('切り口'), H('不一致の件数'), H('比較項目')]];
     for (const [k, v] of Object.entries(RM.VIEWS)) sum.push([C(v.label), C(cnt[k]), C(v.full ? '数量・重量・金額' : '金額')]);
     sum.push([C('変換警告'), C(cnt.warn), C('商品コードの変換')]);
-    sheets.push({ name: 'サマリ', widths: [24, 26, 26, 10], rows: sum, heights: { 2: 30, 3: 26 },
-      merges: ['B3:C3', 'B4:C4', 'B6:C6', 'B7:C7', 'B8:C8', 'B9:C9'] });
+    sheets.push({ name: 'サマリ', widths: [24, 26, 26, 10], rows: sum, heights: { 2: 30, 3: 26, 4: 26 },
+      merges: ['B3:C3', 'B4:C4', 'B5:C5', 'B7:C7', 'B8:C8', 'B9:C9', 'B10:C10'] });
     const custTitle = `販売先:${m.cust} ${m.cust_name || ''}`.trim();
     const period = `照合期間:${fmtDate(m.date_from)} 〜 ${fmtDate(m.date_to)}`;
     const top = label => [[{ v: custTitle, s: st(0, 0, 9) }], [{ v: period, s: st(0, 0, 10) }], [{ v: label, s: st(0, 0, 4) }]];

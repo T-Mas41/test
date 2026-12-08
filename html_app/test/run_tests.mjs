@@ -45,6 +45,7 @@ await test('full flow (same expectations as Python version)', async () => {
   const [id, draft] = await setupMatch();
   assert.equal(draft.stats.receipt.conv_none, 1); assert.equal(draft.stats.receipt.conv_multi, 1);
   assert.equal(draft.cust, '20005525'); assert.equal(draft.cust_name, 'H');
+  assert.deepEqual(draft.depts, [{ code: '95000268', name: '長野広域販売部', rows: 7 }]);
   assert.equal(draft.stats.sales.out_of_period, 1);
   const t = await RM.totals(id);
   assert.equal(t.s_rows, 7); assert.equal(t.r_rows, 6);
@@ -133,6 +134,7 @@ await test('full flow (same expectations as Python version)', async () => {
   const summary = await RM.readXlsx(buf, { sheetName: 'サマリ' });
   assert.deepEqual([summary[2][1], summary[2][2]], ['販売先', '20005525  H']);
   assert.deepEqual([summary[3][1], summary[3][2]], ['照合期間', '2026/11/01 〜 2026/11/10']);
+  assert.deepEqual([summary[4][1], summary[4][2]], ['部署', '95000268  長野広域販売部']);
   const ci = summary.findIndex(r => r[1] === '売上額(自社)');
   assert.deepEqual(summary[ci + 1].slice(1, 4), [74862, 78944, -4082]);
 
