@@ -1253,6 +1253,7 @@ a.chip.on{background:var(--grad);color:#fff}
   // 一致した明細は次の手順の対象から外す。キーが空欄の明細はその手順の対象外。
   // 最初に「月ずれ」を判定する: 売上データの売上日付の最も早い日付の月を当月とし、
   // 取引日付が先月以前の明細(売上・受領とも)を「月ずれ」として①以降の照合の対象から外す
+  const RM_TOL6 = 10;  // ⑥日別-伝票番号別-商品別の端数の許容差額(円)
   RM.STEPS = [
     { no: 8, label: '月ずれ', keys: ['tdate'], mz: true },
     { no: 1, label: '①日別', keys: ['tdate'] },
@@ -1260,13 +1261,13 @@ a.chip.on{background:var(--grad);color:#fff}
     { no: 3, label: '③日別-店別', keys: ['tdate', 'store'] },
     { no: 4, label: '④日別-相手先商品別', keys: ['tdate', 'partner_code'] },
     { no: 5, label: '⑤日別-店別-相手先商品別', keys: ['tdate', 'store', 'partner_code'] },
-    { no: 6, label: '⑥日別-伝票番号別-商品別', keys: ['tdate', 'order_no', 'partner_code'], tol: true, tolAmt: 5, tolPrice: true },
+    { no: 6, label: '⑥日別-伝票番号別-商品別', keys: ['tdate', 'order_no', 'partner_code'], tol: true, tolAmt: RM_TOL6, tolPrice: true },
     { no: 7, label: '⑦日別-店別-伝票番号別', keys: ['tdate', 'store', 'order_no'], tol: true },
   ];
   // 端数の許容差額(円)。②伝票番号・⑥日別-伝票番号別-商品別・⑦日別-店別-伝票番号別でだけ使い、差額がこの範囲内(0円を除く)の伝票は「端数一致」とする
   RM.TOL = 2;
-  // ⑥の端数: 売上と受領の単価が同じで、売上数量または売上重量が受領数量と同じ場合に、差額±5円以内を端数とする
-  RM.TOL6 = 5;
+  // ⑥の端数: 売上と受領の単価が同じで、売上数量または売上重量が受領数量と同じ場合に、差額±10円以内を端数とする
+  RM.TOL6 = RM_TOL6;
   RM.TOL_TEXT = `②⑦は差額±${RM.TOL}円以内、⑥は単価が同じで売上数量または売上重量が受領数量と同じとき差額±${RM.TOL6}円以内`;
   // ⑥の端数の条件: 売上・受領の両方に明細があり、単価(数値)が全明細で同じ、かつ
   //   売上数量の合計 または 売上重量の合計 が 受領数量の合計 と同じ(数量・重量は千分の一単位で保持)
@@ -1371,7 +1372,7 @@ a.chip.on{background:var(--grad);color:#fff}
     }
     return rows;
   }
-  const LINES_VER = 10;
+  const LINES_VER = 11;
   RM.runMatch = runMatch;
   const MAX_ERRORS = 500;
 
