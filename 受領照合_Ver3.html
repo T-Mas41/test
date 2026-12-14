@@ -203,6 +203,10 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 a.chip{text-decoration:none;background:#EDF2F8;color:#55657A}a.chip:hover{background:var(--primary-l);color:var(--primary-d)}
 a.chip.on{background:var(--grad);color:#fff}
 .sumline{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;padding:0 18px 10px}.sumline b{font-variant-numeric:tabular-nums}
+/* Ver3: 差異明細・一致明細(店舗名・商品名は折り返さず全体を表示。コメントは横スクロールで表示) */
+.tbl.lines td.txt{white-space:nowrap;max-width:none;min-width:0;overflow:visible}
+.tbl.lines td.cm{width:auto;min-width:280px}.tbl.lines td.cm .cin{width:280px;min-width:280px}
+.tbl.lines th.gs,.tbl.lines th.gr{text-align:center}
 </style>
 </head>
 <body>
@@ -1885,7 +1889,11 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
         ${RM.STEPS.map(x => `<a class="chip ${fbasis === String(x.no) ? 'on' : ''}" href="${base + qs({ view: 'match', fbasis: x.no })}" title="${h(x.keys.map(k => RM.KEY_LABEL[k]).join('・'))}で照合">${h(x.label)} ${fAmt(cnt.basis[x.no] || 0)}</a>`).join('')}</div>`;
       const sideBadge = x => `<span class="b ${x.side === '売上' ? 'b-s' : 'b-r'}">${x.side}</span>`;
       const storeCell = x => `<td title="${h(x.store_code ? '店舗コード ' + x.store_code : '')}">${h(x.store)}</td>`;
-      const ncols = isDiff ? 16 : 14;
+      const ncols = isDiff ? 19 : 17;
+      // 売上・受領の数量・重量・金額は、Excelと同じく売上の列と受領の列に分けて表示する
+      const mcells = (x, side) => x.side === side
+        ? `<td class="n">${fQty(x.qty)}</td><td class="n">${fWt(x.wt)}</td><td class="n amt ${side === '売上' ? 'as' : 'ar'}">${fAmt(x.amt)}</td>`
+        : `<td class="n zero"></td><td class="n zero"></td><td class="n amt zero ${side === '売上' ? 'as' : 'ar'}"></td>`;
       body = `
   <form class="bar" data-form="result-filter" data-base="${base}" data-view="${view}">
     ${isDiff ? '' : `<label class="chk">照合基準 <select name="fbasis" class="fld fld-s js-autosubmit"><option value="">すべて</option>${RM.STEPS.map(x => opt(x.no, x.label, String(x.no) === fbasis)).join('')}</select></label>
@@ -1901,12 +1909,12 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     ${fside || fdate || fstore || forder || fbasis || fkey || kw || onlyUnc ? clear : ''}
   </form>
   ${basisChips}${sumline}
-  <div class="inner"><div class="tblscroll"><table class="tbl compact sticky">
+  <div class="inner"><div class="tblscroll"><table class="tbl compact sticky lines">
     <thead><tr><th>区分</th><th>取引日付</th><th>相手先注文番号</th><th>店番</th><th>店舗名</th><th>相手先商品コード</th><th>商品名</th>
-      <th class="n">数量</th><th class="n">重量</th><th class="n amt">金額</th><th>判定</th><th>照合基準</th><th>照合キー</th><th class="n">行</th>${isDiff ? '<th>確認済み</th><th>コメント</th>' : ''}</tr></thead>
+      <th class="gs n">売上<br>数量</th><th class="gs n">売上<br>重量</th><th class="gs n amt">売上<br>金額</th><th class="gr n">受領<br>数量</th><th class="gr n">受領<br>重量</th><th class="gr n amt">受領<br>金額</th><th>判定</th><th>照合基準</th><th>照合キー</th><th class="n">行</th>${isDiff ? '<th>確認済み</th><th>コメント</th>' : ''}</tr></thead>
     <tbody>${ls.map(x => `<tr class="${isDiff ? (x.side === '売上' ? 'r-s' : 'r-r') + ' js-conf' : ''}" data-id="${id}" data-lk="${h(x.lk)}">
       <td>${sideBadge(x)}</td><td>${fmtDate(x.tdate)}</td><td>${h(x.order_no)}</td>${storeCell(x)}<td class="txt">${h(x.store_name)}</td><td>${h(x.partner_code)}</td><td class="txt" title="${h(x.name)}">${h(x.name)}</td>
-      <td class="n">${fQty(x.qty)}</td><td class="n">${fWt(x.wt)}</td><td class="n amt">${fAmt(x.amt)}</td>
+      ${mcells(x, '売上')}${mcells(x, '受領')}
       <td><span class="b ${x.judge === '一致' ? 'b-ok' : 'b-diff'}">${x.judge}</span></td>
       <td>${x.basis ? h(x.basis) : '<span class="zero">—</span>'}</td>
       <td class="key">${x.mkey ? `<a href="${base + qs({ view: 'match', fbasis: x.basis_no, fkey: x.mkey })}" title="同じ照合キーで一致した明細を表示">${h(x.mkey)}</a>` : '<span class="zero">—</span>'}</td>
