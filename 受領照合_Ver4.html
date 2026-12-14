@@ -1265,23 +1265,19 @@ a.chip.on{background:var(--grad);color:#fff}
   ];
   // 端数の許容差額(円)。②伝票番号・⑥日別-伝票番号別-商品別・⑦日別-店別-伝票番号別でだけ使い、差額がこの範囲内(0円を除く)の伝票は「端数一致」とする
   RM.TOL = 2;
-  // ⑥の端数: 売上と受領の単価が同じで、金額計算に使った数量(または重量)も同じ場合に、差額±5円以内を端数とする
+  // ⑥の端数: 売上と受領の単価が同じで、売上数量または売上重量が受領数量と同じ場合に、差額±5円以内を端数とする
   RM.TOL6 = 5;
-  RM.TOL_TEXT = `②⑦は差額±${RM.TOL}円以内、⑥は単価と数量(または重量)が同じで差額±${RM.TOL6}円以内`;
-  // ⑥の端数の条件: 売上・受領の両方に明細があり、単価(数値)が全明細で同じ、かつ金額計算の基準(数量か重量)の合計が売上と受領で同じ
-  //   基準は売上明細で「単価×数量」と「単価×重量」のどちらが金額に近いかで決める(数量・重量は千分の一単位で保持)
+  RM.TOL_TEXT = `②⑦は差額±${RM.TOL}円以内、⑥は単価が同じで売上数量または売上重量が受領数量と同じとき差額±${RM.TOL6}円以内`;
+  // ⑥の端数の条件: 売上・受領の両方に明細があり、単価(数値)が全明細で同じ、かつ
+  //   売上数量の合計 または 売上重量の合計 が 受領数量の合計 と同じ(数量・重量は千分の一単位で保持)
   function samePriceBase(ls) {
     const S = ls.filter(x => x._sd === 'S'), R = ls.filter(x => x._sd === 'R');
     if (!S.length || !R.length) return false;
     const ups = ls.map(x => RM.unitPrice(x.unit_price));
     if (ups.some(v => typeof v !== 'number')) return false;
     if (ups.some(v => Math.abs(v - ups[0]) > 1e-6)) return false;
-    const up = ups[0];
-    let eq = 0, ew = 0;
-    for (const x of S) { eq += Math.abs(up * x.qty / 1000 - x.amt); ew += Math.abs(up * x.wt / 1000 - x.amt); }
-    const k = ew < eq ? 'wt' : 'qty';
-    const sum = arr => arr.reduce((t, x) => t + x[k], 0);
-    return sum(S) === sum(R);
+    const sum = (arr, k) => arr.reduce((t, x) => t + x[k], 0), rq = sum(R, 'qty');
+    return sum(S, 'qty') === rq || sum(S, 'wt') === rq;
   }
   const r2 = n => Math.round(n * 100) / 100;  // 小数の計算誤差を除く
   RM.isMatched = j => j === '一致' || j === '端数一致' || j === '月ずれ';  // 差異明細に出さない判定
@@ -1375,7 +1371,7 @@ a.chip.on{background:var(--grad);color:#fff}
     }
     return rows;
   }
-  const LINES_VER = 9;
+  const LINES_VER = 10;
   RM.runMatch = runMatch;
   const MAX_ERRORS = 500;
 
@@ -2004,7 +2000,7 @@ ${rulesCard()}` };
   }
   // ホーム: 照合ルールの説明(手順・端数は RM.STEPS / RM.TOL から作るので、ルールを変えると表示も変わる)
   function rulesCard() {
-    const tolOf = x => (!x.tol ? '—' : x.tolPrice ? `±${RM.TOL6}円(単価と数量/重量が同じとき)` : `±${RM.TOL}円`);
+    const tolOf = x => (!x.tol ? '—' : x.tolPrice ? `±${RM.TOL6}円(単価が同じで、売上数量か売上重量が受領数量と同じとき)` : `±${RM.TOL}円`);
     const keyOf = x => (x.mz ? '取引日付が当月より前の明細' : x.keys.map(k => RM.KEY_LABEL[k]).join(' + '));
     return `<section class="card rules"><h2>照合ルール</h2>
   <div class="rules-grid">
@@ -2068,7 +2064,6 @@ ${head('照合一覧', `全 ${all.length}件 ・ 未確認の差異 ${unc}件(${
     const shopsN = (await RM.db.all('shops')).length;
     return { nav: 'new', title: parent ? '再取込・再照合' : '新規照合', html: `
 ${head(parent ? '再取込・再照合' : '新規照合', '売上データと受領データを取り込みます(期間・販売先はデータから自動で判定)')}
-<div class="msg msg-ok">照合は 月ずれ → ①日別 → ②伝票番号 → ③日別-店別 → ④日別-相手先商品別 → ⑤日別-店別-相手先商品別 → ⑥日別-伝票番号別-商品別 → ⑦日別-店別-伝票番号別 の順に行います。前の手順で一致した明細は次の手順の対象から外します(一致 = 売上と受領の金額合計の差が0)。端数一致:②伝票番号・⑦日別-店別-伝票番号別は差額±${RM.TOL}円以内、⑥日別-伝票番号別-商品別は売上と受領の単価が同じで金額計算に使った数量(または重量)も同じ場合に差額±${RM.TOL6}円以内を「端数一致」とします。最初に、売上データの売上日付の最も早い日付の月を当月とし、取引日付が先月以前の明細(売上・受領とも)を「月ずれ」として照合の対象から外します(不一致にしません)。照合期間は売上データの売上日付の期間です。受領データの最終日より後で受領が来ていない日は「未受領」とします。相手先注文番号・店番・商品コードは数値に変換して照合します(先頭の0などは無視)。<br>店舗コードは出荷先マスタ(登録 ${fAmt(shopsN)}件)で相手先店番に変換します(売上データは81列目「店舗コード」、受領データは店番変換を指定したレイアウト)。相手先商品は、売上データの「販売先商品識別ｺｰﾄﾞ」(13列目)と受領データの「相手先商品コード」で照合します。</div>
 ${shopsN ? '' : '<div class="msg msg-err">出荷先マスタが登録されていません。店番を変換できないため、③⑤⑦の店別の照合がほぼ一致しなくなります。先に<a href="#/shops">出荷先マスタ</a>をアップロードしてください。</div>'}
 <form data-form="new" style="display:flex;flex-direction:column;gap:18px;max-width:1100px">
 ${parent ? `<input type="hidden" name="parent" value="${+parent.id}">` : ''}
