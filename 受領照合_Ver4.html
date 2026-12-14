@@ -1720,54 +1720,54 @@ a.chip.on{background:var(--grad);color:#fff}
         widths: kw.concat(Array(ms.length * 3).fill(ms.length > 1 ? 11 : 14), [11, 11, v.full ? 22 : 10], extra.length ? [16, 13] : []) });
     }
     // 差異明細・一致明細(日別伝票商品別シートの形式: キー列 → 売上・受領・差異(数量・重量・金額) → 判定 → 自社売上の情報)
-    const LMS = [{ key: 'qty', label: '数量', idx: 1, fmt: 2 }, { key: 'wt', label: '重量', idx: 2, fmt: 3 }, { key: 'amt', label: '金額', idx: 0, fmt: 1 }];
     const lineSheet = async (kind, title, name) => {
       const ls = await RM.lineList(id, kind), isDiff = true;
       const keyH = ['区分', '取引日付', '相手先注文番号', '相手先店番', '店舗名', '相手先商品コード', '商品名'];
       const tail = ['判定', '照合基準', '照合キー', '端数差額', '店舗コード', '売上伝票番号', '売上日付', 'ファイル行'].concat(isDiff ? ['確認済み', 'コメント'] : []);
-      tail.unshift('売上 単価', '受領 単価');  // 売上=販売単価(36列目)、受領=受領データの単価
-      const names = keyH.concat(...['売上', '受領', '差異'].map(g => LMS.map(x => `${g} ${x.label}`)), tail);
+      // 数値の列: 売上(数量・重量・単価・金額) → 受領(数量・重量・単価・金額) → 差異(金額)。単価は売上=販売単価(36列目)、受領=受領データの単価
+      const MC = [];
+      for (const [g, hs] of [['売上', 11], ['受領', 12]]) for (const k of ['qty', 'wt', 'up', 'amt']) MC.push({ g, hs, k });
+      MC.push({ g: '差異', hs: 13, k: 'amt' });
+      const KL = { qty: '数量', wt: '重量', up: '単価', amt: '金額' }, KF = { qty: 2, wt: 3, up: 2, amt: 1 };
+      const names = keyH.concat(MC.map(c => `${c.g} ${KL[c.k]}`), tail);
       const rows = top(title);
-      const hdr = keyH.map(H).concat(...[11, 12, 13].map(k => LMS.map(() => ({ v: '', s: st(0, 0, k) }))), [{ v: '', s: st(0, 0, 11) }, { v: '', s: st(0, 0, 12) }], tail.slice(2).map(H));
+      const hdr = keyH.map(H).concat(MC.map(c => ({ v: '', s: st(0, 0, c.hs) })), tail.map(H));
       names.forEach((t, i) => { hdr[i].v = t; });
       rows.push(hdr);
-      const tot = { s: [0, 0, 0], r: [0, 0, 0], d: [0, 0, 0] };
+      const mv = (x, k) => (k === 'amt' ? x.amt : x[k] / 1000);  // 数量・重量は千分の一単位で保持
+      const vfmt = (k, v) => (k === 'qty' && Number.isInteger(v) ? 1 : KF[k]);
       for (const x of ls) {
         const isS = x.side === '売上', f = x.judge === '一致' ? 0 : x.judge === '端数一致' ? 1 : x.judge === '月ずれ' ? 5 : (isS ? 2 : 3);
-        const arr = [x.amt, x.qty, x.wt], d = isS ? arr : arr.map(v => -v);
         const out = [x.side, fmtDate(x.tdate), x.order_no, x.store, x.store_name, x.partner_code, x.name].map(v => C(v, f));
-        for (const tr of [isS ? arr : null, isS ? null : arr, d]) for (const mm of LMS) out.push(tr ? C(mval(tr, mm), f, qfmt(mm, mval(tr, mm))) : C(null, f));
-        const up = RM.unitPrice(x.unit_price), upc = up === null ? C(null, f) : C(up, f, typeof up === 'number' ? 2 : 0);
-        out.push(isS ? upc : C(null, f), isS ? C(null, f) : upc);
+        for (const c of MC) {
+          if (c.g === '差異') { out.push(C(isS ? x.amt : -x.amt, f, 1)); continue; }
+          if ((c.g === '売上') !== isS) { out.push(C(null, f)); continue; }
+          if (c.k === 'up') { const up = RM.unitPrice(x.unit_price); out.push(up === null ? C(null, f) : C(up, f, typeof up === 'number' ? 2 : 0)); continue; }
+          const v = mv(x, c.k); out.push(C(v, f, vfmt(c.k, v)));
+        }
         out.push(C(x.judge, f), C(x.basis, f), C(x.mkey, f), C(x.gd || null, f, 1), C(x.store_code || '', f), C(isS ? x.slip_no : '', f), C(isS ? fmtDate(x.sales_date) : '', f), C(x.row_no, f));
         if (isDiff) out.push(C(x.checked ? '済' : '', f), C(x.comment, f));
         rows.push(out);
-        for (let i = 0; i < 3; i++) { if (isS) tot.s[i] += arr[i]; else tot.r[i] += arr[i]; tot.d[i] += d[i]; }
       }
       const hr = 4, last = hr + ls.length;
       // 判定=不一致 の行だけを表示した状態で出力する(フィルタの条件を設定し、それ以外の行は非表示)
-      const FILTER_JUDGE = '不一致', jcol = names.indexOf('判定'), hidden = new Set(), vis = { s: [0, 0, 0], r: [0, 0, 0], d: [0, 0, 0] };
-      let nvis = 0;
-      ls.forEach((x, i) => {
-        if (x.judge !== FILTER_JUDGE) { hidden.add(hr + i); return; }
-        nvis++;
-        const isS = x.side === '売上', arr = [x.amt, x.qty, x.wt];
-        for (let k = 0; k < 3; k++) { (isS ? vis.s : vis.r)[k] += arr[k]; vis.d[k] += isS ? arr[k] : -arr[k]; }
-      });
-      const totRow = [{ v: `合計(表示中の行・${FILTER_JUDGE} ${nvis.toLocaleString()}行 / 全${ls.length.toLocaleString()}行)`, s: st(0, 0, 8) }];
+      const FILTER_JUDGE = '不一致', jcol = names.indexOf('判定'), hidden = new Set();
+      const vis = ls.filter((x, i) => (x.judge === FILTER_JUDGE ? true : (hidden.add(hr + i), false)));
+      const totRow = [{ v: `合計(表示中の行・${FILTER_JUDGE} ${vis.length.toLocaleString()}行 / 全${ls.length.toLocaleString()}行)`, s: st(0, 0, 8) }];
       for (let i = 1; i < keyH.length; i++) totRow.push({ v: '', s: st(0, 0, 8) });
-      let ci = keyH.length;
-      for (const arr of [vis.s, vis.r, vis.d]) for (const mm of LMS) {
-        const cn = RM.colName(++ci);
-        totRow.push({ v: mval(arr, mm), f: ls.length ? `SUBTOTAL(109,${cn}${hr + 1}:${cn}${last})` : '', s: st(0, qfmt(mm, mval(arr, mm)), 8) });
-      }
+      MC.forEach((c, n) => {
+        if (c.k === 'up') { totRow.push({ v: '', s: st(0, 0, 8) }); return; }  // 単価は合計しない
+        const cn = RM.colName(keyH.length + n + 1);
+        const v = vis.reduce((t, x) => t + (c.g === '差異' ? (x.side === '売上' ? x.amt : -x.amt) : x.side === c.g ? mv(x, c.k) : 0), 0);
+        totRow.push({ v, f: ls.length ? `SUBTOTAL(109,${cn}${hr + 1}:${cn}${last})` : '', s: st(0, vfmt(c.k, v), 8) });
+      });
       for (const _ of tail) totRow.push({ v: '', s: st(0, 0, 8) });
       rows.push(totRow);
       sheets.push({ name, freeze: true, freezeRows: hr, filter: true, rows, filterRef: `A${hr}:${RM.colName(names.length)}${last}`,
         filterCols: ls.length ? [{ colId: jcol, values: [FILTER_JUDGE] }] : [], hiddenRows: hidden,
-        widths: [7, 12, 16, 11, 20, 18, 28].concat(Array(9).fill(11), [11, 11, 10, 26, 30, 10, 12, 16, 13, 9], isDiff ? [9, 40] : []) });
+        widths: [7, 12, 16, 11, 20, 18, 28].concat(Array(MC.length).fill(11), [10, 26, 30, 10, 12, 16, 13, 9], isDiff ? [9, 40] : []) });
     };
-    await lineSheet('all', `照合明細(判定=不一致 で絞り込んで出力しています。判定のフィルタを解除すると、一致・端数一致・未受領の明細も表示されます。判定「月ずれ」は取引日付が当月より前の明細です。差異 = 売上 − 受領。端数差額 = 端数一致(±${RM.TOL}円以内)の伝票の差額)`, '照合明細');
+    await lineSheet('all', `照合明細(判定=不一致 で絞り込んで出力しています。判定のフィルタを解除すると、一致・端数一致・未受領の明細も表示されます。判定「月ずれ」は取引日付が当月より前の明細です。差異 = 売上 − 受領。端数差額 = 端数一致(${RM.TOL_TEXT})の差額)`, '照合明細');
     return RM.writeXlsx(sheets);
   };
 
@@ -2134,10 +2134,14 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     if (!['day', 'diff', 'match'].includes(view)) view = 'day';
     const onlyDiff = q.get('only_diff') === '1', onlyUnc = q.get('only_unc') === '1', kw = (q.get('q') || '').trim();
     const fdate = q.get('fdate') || '', fstore = q.get('fstore') || '', forder = (q.get('forder') || '').trim();
-    const fside = q.get('fside') || '', fbasis = q.get('fbasis') || '', fkey = (q.get('fkey') || '').trim(), fjudge = q.get('fjudge') || '';
+    const fside = q.get('fside') || '', fbasis = q.get('fbasis') || '', fkey = (q.get('fkey') || '').trim();
+    // 差異明細タブは判定=不一致を初期表示(「すべて」は all)
+    const fjRaw = q.get('fjudge'), fjDef = view === 'diff' ? '不一致' : '';
+    const fjudge = fjRaw === null || fjRaw === '' ? fjDef : fjRaw === 'all' ? '' : fjRaw;
+    const fjParam = fjudge === fjDef ? '' : (fjudge || 'all');
     const t = await RM.totals(id), cnt = await RM.counts(id);
     const base = '#/match/' + id;
-    const href = p => base + qs({ view, fdate, fstore, forder, fside, fbasis, fkey, fjudge, only_diff: onlyDiff ? 1 : '', only_unc: onlyUnc ? 1 : '', q: kw, page: p });
+    const href = p => base + qs({ view, fdate, fstore, forder, fside, fbasis, fkey, fjudge: fjParam, only_diff: onlyDiff ? 1 : '', only_unc: onlyUnc ? 1 : '', q: kw, page: p });
     const tabs = [['day', '日別', cnt.day, true], ['diff', '差異明細', cnt.diff, true], ['match', '一致明細', cnt.match, false]]
       .map(([k, label, n, warn]) => `<a class="tab ${view === k ? 'on' : ''}" href="${base}?view=${k}">${label} <span class="cnt ${n && warn ? 'has' : ''}">${fAmt(n)}</span></a>`).join('');
     let total = 0, pages = 1, page = 1;
@@ -2223,7 +2227,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     ${isDiff ? '' : `<label class="chk">照合基準 <select name="fbasis" class="fld fld-s js-autosubmit"><option value="">すべて</option>${RM.STEPS.map(x => opt(x.no, x.label, String(x.no) === fbasis)).join('')}</select></label>
     <label class="chk">照合キー <input type="search" name="fkey" value="${h(fkey)}" class="cin" style="width:200px" placeholder="例 2026/12/01 / 104"></label>`}
     <label class="chk">区分 <select name="fside" class="fld fld-s js-autosubmit"><option value="">すべて</option>${opt('売上', '売上', fside === '売上')}${opt('受領', '受領', fside === '受領')}</select></label>
-    <label class="chk">判定 <select name="fjudge" class="fld fld-s js-autosubmit"><option value="">すべて</option>${(isDiff ? ['不一致', '未受領'] : ['一致', '端数一致', '月ずれ']).map(j => opt(j, j, fjudge === j)).join('')}</select></label>
+    <label class="chk">判定 <select name="fjudge" class="fld fld-s js-autosubmit"><option value="${isDiff ? 'all' : ''}"${fjudge ? '' : ' selected'}>すべて</option>${(isDiff ? ['不一致', '未受領'] : ['一致', '端数一致', '月ずれ']).map(j => opt(j, j, fjudge === j)).join('')}</select></label>
     <label class="chk">日付 <select name="fdate" class="fld fld-s js-autosubmit"><option value="">すべて</option>${dateOpts.map(d => opt(d, RM.fmtDate(d), d === fdate)).join('')}</select></label>
     <label class="chk">店番 <select name="fstore" class="fld fld-s js-autosubmit" style="max-width:200px"><option value="">すべて</option>${storeOpts.map(([c, n]) => opt(c, `${c} ${n}`.trim(), c === fstore)).join('')}</select></label>
     <label class="chk">相手先注文番号 <input type="search" name="forder" value="${h(forder)}" class="cin" style="width:130px" placeholder="一部でも可"></label>
@@ -2231,7 +2235,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     ${isDiff ? `<label class="chk"><input type="checkbox" name="only_unc" value="1" class="js-autosubmit"${onlyUnc ? ' checked' : ''}> 未確認のみ表示</label>` : ''}
     <label class="chk">キーワード <input type="search" name="q" value="${h(kw)}" class="cin" style="width:150px" placeholder="商品名・コメントなど"></label>
     <button type="submit" class="btn btn-s">表示</button>
-    ${fside || fjudge || fdate || fstore || forder || fbasis || fkey || kw || onlyUnc ? clear : ''}
+    ${fside || fjParam || fdate || fstore || forder || fbasis || fkey || kw || onlyUnc ? clear : ''}
   </form>
   ${basisChips}${sumline}
   <div class="inner"><div class="tblscroll"><table class="tbl compact sticky lines">
