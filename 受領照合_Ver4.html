@@ -1240,11 +1240,10 @@ a.chip.on{background:var(--grad);color:#fff}
   // ---------------------------------------------------------------- 6段階照合(順送り)
   // ①〜⑦の順にキーで売上・受領を集計し、差異金額(売上金額合計 − 受領金額合計)が0のキーの明細を「一致」とする(片側だけの明細でも0円なら一致)。
   // 一致した明細は次の手順の対象から外す。キーが空欄の明細はその手順の対象外。
-  // 最初に「月ずれ」を判定する: 相手先注文番号ごとに全期間の売上・受領を集計し、売上と受領の両方があり、
-  // 明細の計上月が2つ以上にまたがり、差額が0(±RM.TOL円以内は端数一致)の伝票を月ずれとして一致にする。
-  // (①日別より先に行うことで、月ずれの受領が別の日の売上と日別で偶然一致してしまうのを防ぐ)
+  // 最初に「月ずれ」を判定する: 売上データの売上日付の最も早い日付の月を当月とし、
+  // 取引日付が先月以前の明細(売上・受領とも)を「月ずれ」として①以降の照合の対象から外す
   RM.STEPS = [
-    { no: 8, label: '月ずれ', keys: ['order_no'], tol: true, mz: true },
+    { no: 8, label: '月ずれ', keys: ['tdate'], mz: true },
     { no: 1, label: '①日別', keys: ['tdate'] },
     { no: 2, label: '②伝票番号', keys: ['order_no'], tol: true },
     { no: 3, label: '③日別-店別', keys: ['tdate', 'store'] },
@@ -1256,10 +1255,18 @@ a.chip.on{background:var(--grad);color:#fff}
   // 端数の許容差額(円)。②伝票番号・⑥日別-伝票番号別-商品別・⑦日別-店別-伝票番号別でだけ使い、差額がこの範囲内(0円を除く)の伝票は「端数一致」とする
   RM.TOL = 2;
   const r2 = n => Math.round(n * 100) / 100;  // 小数の計算誤差を除く
-  RM.isMatched = j => j === '一致' || j === '端数一致';
+  RM.isMatched = j => j === '一致' || j === '端数一致' || j === '月ずれ';  // 差異明細に出さない判定
   RM.KEY_LABEL = { tdate: '取引日付', order_no: '相手先注文番号', store: '相手先店番', partner_code: '相手先商品コード' };
+  // 当月(YYYY-MM): 売上データの売上日付の最も早い日付の月。売上日付が無ければ売上・受領の取引日付の最も早い日付の月
+  function curMonth(sales, receipt) {
+    let m = '';
+    for (const x of sales) if (x.sales_date && (!m || x.sales_date < m)) m = x.sales_date;
+    if (!m) for (const x of sales.concat(receipt)) if (x.tdate && (!m || x.tdate < m)) m = x.tdate;
+    return m.slice(0, 7);
+  }
+  RM.curMonth = curMonth;
   function runMatch(sales, receipt) {
-    const all = [], seen = new Map();
+    const all = [], seen = new Map(), cur = curMonth(sales, receipt);
     for (const [sd, ls] of [['S', sales], ['R', receipt]]) for (const x of ls) {
       x.judge = '不一致'; x.basis = ''; x.basis_no = 0; x.mkey = ''; x.gd = 0; x.fd = 0; x.mz = false;  // gd: 端数一致した伝票の差額 / fd: 端数の集計用(伝票の代表の1行だけに差額を持たせる)
       // 確認状況のキー(再取込しても同じ内容の明細に引き継ぐため、行番号ではなく内容で作る)
@@ -1270,6 +1277,11 @@ a.chip.on{background:var(--grad);color:#fff}
       all.push([sd, x]);
     }
     for (const st of RM.STEPS) {
+      if (st.mz) {  // 月ずれ: 取引日付が当月より前
+        for (const [, x] of all) if (x.tdate && x.tdate.slice(0, 7) < cur)
+          Object.assign(x, { judge: '月ずれ', basis: st.label, basis_no: st.no, mz: true, mkey: `当月 ${cur.replace('-', '/')} より前(${x.tdate.slice(0, 7).replace('-', '/')})` });
+        continue;
+      }
       const g = new Map();
       for (const [sd, x] of all) {
         if (x.basis_no) continue;
@@ -1285,13 +1297,8 @@ a.chip.on{background:var(--grad);color:#fff}
         // 差異金額が0なら一致(片側だけの明細でも可)。②⑥⑦は差額が±RM.TOL円以内なら端数一致
         const dd = r2(a.s - a.r), frac = dd !== 0 && st.tol && Math.abs(dd) <= RM.TOL;
         if (dd !== 0 && !frac) continue;
-        const months = new Set(a.ls.map(x => x.tdate.slice(0, 7))).size;
-        if (st.mz && !(a.ns && a.nr && months > 1)) continue;  // 月ずれ: 売上・受領の両方があり、計上月がまたがる伝票だけ
         const key = a.kv.map((v, i) => (st.keys[i] === 'tdate' ? fmtDate(v) : v)).join(' / ');
-        // 月ずれ: 売上と受領の計上月が違う伝票(日付をキーに含まない ②伝票番号 でだけ起こる)
-        const mz = !st.keys.includes('tdate') && months > 1;
-        const note = [frac ? '端数' : '', mz && !st.mz ? '月ずれ' : ''].filter(Boolean).join('・');
-        for (const x of a.ls) Object.assign(x, { judge: frac ? '端数一致' : '一致', basis: st.label + (note ? `(${note})` : ''), gd: frac ? dd : 0, mz, basis_no: st.no, mkey: key });
+        for (const x of a.ls) Object.assign(x, { judge: frac ? '端数一致' : '一致', basis: st.label + (frac ? '(端数)' : ''), gd: frac ? dd : 0, basis_no: st.no, mkey: key });
         if (frac) {  // 端数は伝票の最初の日付の行(売上を優先)に計上する
           const rep = a.ls.slice().sort((p, q) => (p.tdate + p._sd).localeCompare(q.tdate + q._sd))[0];
           rep.fd = dd;
@@ -1304,8 +1311,8 @@ a.chip.on{background:var(--grad);color:#fff}
     for (const [, x] of all) delete x._sd;
   }
   // 日別の行に「うち端数」「うち月ずれ」を付ける。
-  // 差異が月ずれ(と端数)だけの日は「月ずれ」、端数だけの日は「端数のみ」にする(不一致にしない)
-  //   うち月ずれ = その日の月ずれ伝票の明細の金額(売上 +、受領 −)から、その日に計上した端数を除いたもの
+  // 差異が月ずれ(と端数)だけの日(先月以前の日)は「月ずれ」、端数だけの日は「端数のみ」にする(不一致にしない)
+  //   うち月ずれ = その日の月ずれの明細の金額(売上 +、受領 −)
   function markFrac(rows, l) {
     const fm = new Map(), mm = new Map(), add = (m, k, v) => m.set(k, r2((m.get(k) || 0) + v));
     for (const [sg, ls] of [[1, l.sales], [-1, l.receipt]]) for (const x of ls) {
@@ -1338,12 +1345,12 @@ a.chip.on{background:var(--grad);color:#fff}
     }
     return rows;
   }
-  const LINES_VER = 7;
+  const LINES_VER = 8;
   RM.runMatch = runMatch;
   const MAX_ERRORS = 500;
 
   /** ファイルを読み込み、下書き(未保存)を返す。確定は confirm。 */
-  // 期間は指定しない: 取り込んだデータに含まれる全期間で照合し、照合期間はデータの最小〜最大の取引日付とする
+  // 期間は指定しない: 取り込んだデータに含まれる全期間で照合する。照合期間は売上データの売上日付の最小〜最大(売上日付が無ければ取引日付)
   RM.stage = async ({ salesName, salesBuf, receiptName, receiptBuf, parentId, onProgress }) => {
     const dateFrom = null, dateTo = null;
     const shop = await RM.shopConverter();
@@ -1360,8 +1367,9 @@ a.chip.on{background:var(--grad);color:#fff}
     const r = await parseReceipt(lay, receiptBuf, cust, dateFrom, dateTo, shop, n => onProgress && onProgress(`受領データを読み込んでいます…(${n.toLocaleString()}行)`));
     const custName = s.custName;
     const errors = s.errors.concat(r.errors);
-    const all = s.lines.concat(r.lines).map(x => x.tdate).sort();
-    if (!all.length) throw new ReadError('照合できる行がありません(売上データ・受領データとも、読み込める行がありませんでした)。');
+    if (!s.lines.length && !r.lines.length) throw new ReadError('照合できる行がありません(売上データ・受領データとも、読み込める行がありませんでした)。');
+    let all = s.lines.map(x => x.sales_date).filter(Boolean).sort();
+    if (!all.length) all = s.lines.concat(r.lines).map(x => x.tdate).sort();
     const period = [all[0], all[all.length - 1]];
     return {
       parent_id: parentId || null, cust, cust_name: custName, date_from: period[0], date_to: period[1],
@@ -1512,7 +1520,7 @@ a.chip.on{background:var(--grad);color:#fff}
     out.frac_days = days.filter(r => r.judge === 'frac').length;
     out.mz_days = days.filter(r => r.judge === 'mz').length;
     out.mz = l.sales.concat(l.receipt).filter(x => x.mz).length;
-    out.mz_slips = new Set(l.sales.concat(l.receipt).filter(x => x.mz).map(x => x.mkey)).size;
+    out.cur_month = curMonth(l.sales, l.receipt);
     out.unrec = l.sales.filter(x => x.judge === '未受領').length;
     out.diff_s = l.sales.filter(x => !RM.isMatched(x.judge)).length;
     out.diff_r = l.receipt.filter(x => !RM.isMatched(x.judge)).length;
@@ -1553,11 +1561,11 @@ a.chip.on{background:var(--grad);color:#fff}
       const s = sum('売上'), r = sum('受領');
       const dates = [...new Set(ls.map(x => x.tdate))].sort();
       const d = r2(s - r);
-      groups.push({ order: o, ls, s, r, d, ok: o !== '' && Math.abs(d) <= RM.TOL, frac: o !== '' && d !== 0 && Math.abs(d) <= RM.TOL, noorder: o === '', dates, other: dates.some(d => d !== date), mz: new Set(dates.map(x => x.slice(0, 7))).size > 1,
+      groups.push({ order: o, ls, s, r, d, ok: o !== '' && Math.abs(d) <= RM.TOL, frac: o !== '' && d !== 0 && Math.abs(d) <= RM.TOL, noorder: o === '', dates, other: dates.some(d => d !== date), mz: ls.some(x => x.tdate === date && x.mz),
         stores: [...new Set(ls.map(x => x.store).filter(Boolean))].sort() });
     }
     groups.sort((a, b) => (a.noorder - b.noorder) || a.order.localeCompare(b.order, 'ja', { numeric: true }));
-    return { matched: groups.filter(g => g.ok), unmatched: groups.filter(g => !g.ok) };
+    return { matched: groups.filter(g => g.ok || g.mz), unmatched: groups.filter(g => !g.ok && !g.mz) };  // 月ずれの伝票は一致側
   };
   RM.detail = async (id, view, keyStr) => {
     const filt = RM.keyFilter(view, keyStr), l = await lines(id);
@@ -1629,7 +1637,7 @@ a.chip.on{background:var(--grad);color:#fff}
     const info = (label, v) => [{ v: label, s: st(0, 0, 16) }, C(v), C('')];
     const sum = [[{ v: '受領照合レポート', s: st(0, 0, 3) }], [],
       [H('販売先')].concat(box(`${m.cust}  ${m.cust_name || ''}`.trim(), 14)),
-      [H('照合期間')].concat(box(`${fmtDate(m.date_from)} 〜 ${fmtDate(m.date_to)}`, 15)),
+      [H('照合期間')].concat(box(`${fmtDate(m.date_from)} 〜 ${fmtDate(m.date_to)}(売上日付・当月 ${m.date_from.slice(0, 7).replace('-', '/')})`, 15)),
       [H('部署')].concat(box(m.depts ? (m.depts.map(d => `${d.code}  ${d.name}`.trim()).join(' / ') || '(売上データに部署なし)') : '(再取込すると表示されます)', 15)), [],
       info('売上データ', `${m.sales_file}(${t.s_rows.toLocaleString()}行)`),
       info('受領データ', `${m.receipt_file}(${t.r_rows.toLocaleString()}行・${m.layout_name})`),
@@ -1639,13 +1647,13 @@ a.chip.on{background:var(--grad);color:#fff}
       [P('売上データ 合計'), P('受領データ 合計'), P(t.d[0] ? '日別シートで内訳を確認' : '一致')], [],
       [H('切り口'), H('件数'), H('内容')]];
     sum.push([C('日別'), C(cnt.day - cnt.unrec_days - cnt.frac_days - cnt.mz_days), C('金額が不一致の日数(未受領・月ずれ・端数のみを除く)')]);
-    sum.push([C('月ずれ'), C(cnt.mz_days), C(`差異が月ずれ(相手先注文番号で一致し、売上と受領の計上月が違う伝票 ${cnt.mz_slips.toLocaleString()}伝票)だけの日数`)]);
+    sum.push([C('月ずれ'), C(cnt.mz_days), C(`取引日付が当月(${cnt.cur_month.replace('-', '/')})より前の日数(明細 ${cnt.mz.toLocaleString()}行)`)]);
     sum.push([C('端数のみ'), C(cnt.frac_days), C('差異が端数(②⑥⑦の端数一致の差額)だけの日数')]);
     sum.push([C('未受領'), C(cnt.unrec_days), C(`受領データがまだ来ていない日数(売上明細 ${cnt.unrec.toLocaleString()}行)`)]);
     sum.push([C('差異明細'), C(cnt.diff), C(`不一致・未受領の明細(売上 ${cnt.diff_s.toLocaleString()}行・受領 ${cnt.diff_r.toLocaleString()}行)`)]);
-    sum.push([C('一致明細'), C(cnt.match), C('①〜⑦の照合で一致した明細(端数一致を含む)')]);
+    sum.push([C('一致明細'), C(cnt.match), C('①〜⑦の照合で一致した明細と月ずれの明細(端数一致を含む)')]);
     sum.push([C('  うち端数一致'), C(cnt.frac), C(`②⑥⑦で差額が±${RM.TOL}円以内の伝票(${cnt.frac_slips.toLocaleString()}伝票)の明細。端数の合計 ${cnt.frac_amt.toLocaleString()}円`)]);
-    for (const x of RM.STEPS) sum.push([C('  ' + x.label), C(cnt.basis[x.no] || 0), C(x.mz ? '相手先注文番号で一致し、売上と受領の計上月が違う伝票(①日別より先に判定)' : x.keys.map(k => RM.KEY_LABEL[k]).join('・') + ' で一致')]);
+    for (const x of RM.STEPS) sum.push([C('  ' + x.label), C(cnt.basis[x.no] || 0), C(x.mz ? `取引日付が当月(${cnt.cur_month.replace('-', '/')}。売上日付の最も早い日付の月)より前の明細(①日別より先に判定)` : x.keys.map(k => RM.KEY_LABEL[k]).join('・') + ' で一致')]);
     sheets.push({ name: 'サマリ', widths: [24, 26, 26, 10], rows: sum, heights: { 2: 30, 3: 26, 4: 26 },
       merges: ['B3:C3', 'B4:C4', 'B5:C5', 'B7:C7', 'B8:C8', 'B9:C9', 'B10:C10'] });
     const custTitle = `販売先:${m.cust} ${m.cust_name || ''}`.trim();
@@ -1698,7 +1706,7 @@ a.chip.on{background:var(--grad);color:#fff}
       rows.push(hdr);
       const tot = { s: [0, 0, 0], r: [0, 0, 0], d: [0, 0, 0] };
       for (const x of ls) {
-        const isS = x.side === '売上', f = x.judge === '一致' ? 0 : x.judge === '端数一致' ? 1 : (isS ? 2 : 3);
+        const isS = x.side === '売上', f = x.judge === '一致' ? 0 : x.judge === '端数一致' ? 1 : x.judge === '月ずれ' ? 5 : (isS ? 2 : 3);
         const arr = [x.amt, x.qty, x.wt], d = isS ? arr : arr.map(v => -v);
         const out = [x.side, fmtDate(x.tdate), x.order_no, x.store, x.store_name, x.partner_code, x.name].map(v => C(v, f));
         for (const tr of [isS ? arr : null, isS ? null : arr, d]) for (const mm of LMS) out.push(tr ? C(mval(tr, mm), f, qfmt(mm, mval(tr, mm))) : C(null, f));
@@ -1730,7 +1738,7 @@ a.chip.on{background:var(--grad);color:#fff}
         filterCols: ls.length ? [{ colId: jcol, values: [FILTER_JUDGE] }] : [], hiddenRows: hidden,
         widths: [7, 12, 16, 11, 20, 18, 28].concat(Array(9).fill(11), [10, 26, 30, 10, 12, 16, 13, 9], isDiff ? [9, 40] : []) });
     };
-    await lineSheet('all', `照合明細(判定=不一致 で絞り込んで出力しています。判定のフィルタを解除すると、一致・端数一致・未受領の明細も表示されます。照合基準に(月ずれ)とある明細は、売上と受領の計上月が違う伝票です。差異 = 売上 − 受領。端数差額 = 端数一致(±${RM.TOL}円以内)の伝票の差額)`, '照合明細');
+    await lineSheet('all', `照合明細(判定=不一致 で絞り込んで出力しています。判定のフィルタを解除すると、一致・端数一致・未受領の明細も表示されます。判定「月ずれ」は取引日付が当月より前の明細です。差異 = 売上 − 受領。端数差額 = 端数一致(±${RM.TOL}円以内)の伝票の差額)`, '照合明細');
     return RM.writeXlsx(sheets);
   };
 
@@ -2003,7 +2011,7 @@ ${head('照合一覧', `全 ${all.length}件 ・ 未確認の差異 ${unc}件(${
     const shopsN = (await RM.db.all('shops')).length;
     return { nav: 'new', title: parent ? '再取込・再照合' : '新規照合', html: `
 ${head(parent ? '再取込・再照合' : '新規照合', '売上データと受領データを取り込みます(期間・販売先はデータから自動で判定)')}
-<div class="msg msg-ok">照合は 月ずれ → ①日別 → ②伝票番号 → ③日別-店別 → ④日別-相手先商品別 → ⑤日別-店別-相手先商品別 → ⑥日別-伝票番号別-商品別 → ⑦日別-店別-伝票番号別 の順に行います。前の手順で一致した明細は次の手順の対象から外します(一致 = 売上と受領の金額合計の差が0)。②伝票番号・⑥日別-伝票番号別-商品別・⑦日別-店別-伝票番号別では、差額が±${RM.TOL}円以内を「端数一致」とします。最初に、相手先注文番号で売上と受領の金額が合い(±${RM.TOL}円以内は端数)、計上月がずれている伝票を「月ずれ」として一致にします(日別でも不一致にしません)。受領データの最終日より後で受領が来ていない日は「未受領」とします。相手先注文番号・店番・商品コードは数値に変換して照合します(先頭の0などは無視)。<br>店舗コードは出荷先マスタ(登録 ${fAmt(shopsN)}件)で相手先店番に変換します(売上データは81列目「店舗コード」、受領データは店番変換を指定したレイアウト)。相手先商品は、売上データの「販売先商品識別ｺｰﾄﾞ」(13列目)と受領データの「相手先商品コード」で照合します。</div>
+<div class="msg msg-ok">照合は 月ずれ → ①日別 → ②伝票番号 → ③日別-店別 → ④日別-相手先商品別 → ⑤日別-店別-相手先商品別 → ⑥日別-伝票番号別-商品別 → ⑦日別-店別-伝票番号別 の順に行います。前の手順で一致した明細は次の手順の対象から外します(一致 = 売上と受領の金額合計の差が0)。②伝票番号・⑥日別-伝票番号別-商品別・⑦日別-店別-伝票番号別では、差額が±${RM.TOL}円以内を「端数一致」とします。最初に、売上データの売上日付の最も早い日付の月を当月とし、取引日付が先月以前の明細(売上・受領とも)を「月ずれ」として照合の対象から外します(不一致にしません)。照合期間は売上データの売上日付の期間です。受領データの最終日より後で受領が来ていない日は「未受領」とします。相手先注文番号・店番・商品コードは数値に変換して照合します(先頭の0などは無視)。<br>店舗コードは出荷先マスタ(登録 ${fAmt(shopsN)}件)で相手先店番に変換します(売上データは81列目「店舗コード」、受領データは店番変換を指定したレイアウト)。相手先商品は、売上データの「販売先商品識別ｺｰﾄﾞ」(13列目)と受領データの「相手先商品コード」で照合します。</div>
 ${shopsN ? '' : '<div class="msg msg-err">出荷先マスタが登録されていません。店番を変換できないため、③⑤⑦の店別の照合がほぼ一致しなくなります。先に<a href="#/shops">出荷先マスタ</a>をアップロードしてください。</div>'}
 <form data-form="new" style="display:flex;flex-direction:column;gap:18px;max-width:1100px">
 ${parent ? `<input type="hidden" name="parent" value="${+parent.id}">` : ''}
@@ -2042,7 +2050,7 @@ ${head('取込結果の確認', '件数・エラー・店番の変換状況を�
 ${st.shop_count === 0 ? '<div class="msg msg-err">出荷先マスタが登録されていないため、店舗コードを相手先店番に変換できません。中止して<a href="#/shops">出荷先マスタ</a>をアップロードしてから取り込み直すことをおすすめします。</div>' : ''}
 <div class="info">
   <div><div class="k">販売先</div><div class="v">${h(m.cust)} ${h(m.cust_name)}</div></div>
-  <div><div class="k">照合期間(データに含まれる取引日付)</div><div class="v">${fmtDate(m.date_from)}〜${fmtDate(m.date_to)}</div></div>
+  <div><div class="k">照合期間(売上データの売上日付)</div><div class="v">${fmtDate(m.date_from)}〜${fmtDate(m.date_to)}(当月 ${h(m.date_from.slice(0, 7).replace('-', '/'))}。取引日付が先月以前の明細は月ずれ)</div></div>
   <div><div class="k">受領レイアウト</div><div class="v">${h(m.layout_name)}${st.layout_assigned ? '' : '(割当なし→標準)'}</div></div>
   ${m.parent_id ? '<div><div class="k">再取込</div><div class="v">既存の照合を置き換えます</div></div>' : ''}
 </div>
@@ -2122,7 +2130,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
 </tr>`).join('') ||
       `<tr><td colspan="${V.heads.length + ms.length * 3 + 3}" class="zero" style="text-align:center;padding:24px">条件に合う行はありません。</td></tr>`}</tbody></table></div>
     ${pager(page, pages, total, href)}
-    <p class="note" style="margin-top:8px">${V.k1}をクリックすると明細を表示します。差異 = 売上 − 受領。うち月ずれ = 月ずれ(相手先注文番号で金額が合い、売上と受領の計上月が違う伝票)の金額。うち端数 = ②⑥⑦で端数一致(差額±${RM.TOL}円以内)とした伝票の差額の合計。「差異 − うち月ずれ − うち端数」が本当の差異です。差異が月ずれ(と端数)だけの日は「月ずれ」、端数だけの日は「端数のみ」と表示し、不一致にしません。</p></div>`;
+    <p class="note" style="margin-top:8px">${V.k1}をクリックすると明細を表示します。差異 = 売上 − 受領。うち月ずれ = 取引日付が当月(売上日付の最も早い日付の月 ${h(cnt.cur_month.replace('-', '/'))})より前の明細の金額。うち端数 = ②⑥⑦で端数一致(差額±${RM.TOL}円以内)とした伝票の差額の合計。「差異 − うち月ずれ − うち端数」が本当の差異です。差異が月ずれ(と端数)だけの日(先月以前の日)は「月ずれ」、端数だけの日は「端数のみ」と表示し、不一致にしません。</p></div>`;
     } else {
       // 差異明細 / 一致明細: 売上・受領の明細を1行ずつ表示
       const isDiff = view === 'diff';
@@ -2149,7 +2157,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
         <a class="chip ${fbasis ? '' : 'on'}" href="${base}?view=match">すべて ${fAmt(cnt.match)}</a>
         ${RM.STEPS.map(x => `<a class="chip ${fbasis === String(x.no) && !fjudge ? 'on' : ''}" href="${base + qs({ view: 'match', fbasis: x.no })}" title="${h(x.keys.map(k => RM.KEY_LABEL[k]).join('・'))}で照合">${h(x.label)} ${fAmt(cnt.basis[x.no] || 0)}</a>`).join('')}
         <span class="sep" aria-hidden="true"></span><a class="chip ${fjudge === '端数一致' ? 'on' : ''}" href="${base + qs({ view: 'match', fjudge: '端数一致' })}" title="②⑥⑦で差額が±${RM.TOL}円以内の伝票">端数一致 ${fAmt(cnt.frac)}(端数計 ${signed(fAmt, cnt.frac_amt)}円)</a>
-        <a class="chip ${fjudge === '月ずれ' ? 'on' : ''}" href="${base + qs({ view: 'match', fjudge: '月ずれ' })}" title="相手先注文番号で一致し、売上と受領の計上月が違う伝票">月ずれ ${fAmt(cnt.mz)}(${fAmt(cnt.mz_slips)}伝票)</a></div>`;
+        <a class="chip ${fjudge === '月ずれ' ? 'on' : ''}" href="${base + qs({ view: 'match', fjudge: '月ずれ' })}" title="取引日付が当月より前の明細">月ずれ ${fAmt(cnt.mz)}</a></div>`;
       const sideBadge = x => `<span class="b ${x.side === '売上' ? 'b-s' : 'b-r'}">${x.side}</span>`;
       const storeCell = x => `<td title="${h(x.store_code ? '店舗コード ' + x.store_code : '')}">${h(x.store)}</td>`;
       const ncols = isDiff ? 19 : 17;
@@ -2189,22 +2197,22 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     ${pager(page, pages, total, href)}
     <p class="note" style="margin-top:8px">${isDiff
       ? '①〜⑦のどの照合でも一致しなかった明細です。受領データの最終日より後で受領が来ていない日の売上明細は「未受領」、それより前の日は「不一致」です。確認済み・コメントは入力するとすぐ保存されます(Enterで確定)。店番にマウスを乗せると元の店舗コードを表示します。'
-      : `照合基準 = どの手順で一致したか、照合キー = 一致したときのキーの値です。「月ずれ」は相手先注文番号で金額が合い、売上と受領の計上月が違う伝票で、①日別より先に判定します(照合基準「月ずれ」)。「端数一致」は②⑥⑦で伝票の差額が±${RM.TOL}円以内だった明細で、伝票の差額を一緒に表示します。` + '照合キーをクリックすると、同じキーで一致した売上・受領の明細をまとめて表示します。'}</p></div>`;
+      : `照合基準 = どの手順で一致したか、照合キー = 一致したときのキーの値です。「月ずれ」は取引日付が当月(売上データの売上日付の最も早い日付の月)より前の明細で、①日別より先に判定します。「端数一致」は②⑥⑦で伝票の差額が±${RM.TOL}円以内だった明細で、伝票の差額を一緒に表示します。` + '照合キーをクリックすると、同じキーで一致した売上・受領の明細をまとめて表示します。'}</p></div>`;
     }
     return { nav: 'matches', title: '照合結果', html: `
-${head(`照合結果:${h(m.cust)} ${h(m.cust_name || '')}`, `${fmtDate(m.date_from)}〜${fmtDate(m.date_to)} ・ ${h(m.sales_file)}(${fAmt(t.s_rows)}行) / ${h(m.receipt_file)}(${fAmt(t.r_rows)}行・${h(m.layout_name)}) ・ 照合日時 ${dt(m.matched_at)}`,
+${head(`照合結果:${h(m.cust)} ${h(m.cust_name || '')}`, `${fmtDate(m.date_from)}〜${fmtDate(m.date_to)}(当月 ${h(cnt.cur_month.replace('-', '/'))}) ・ ${h(m.sales_file)}(${fAmt(t.s_rows)}行) / ${h(m.receipt_file)}(${fAmt(t.r_rows)}行・${h(m.layout_name)}) ・ 照合日時 ${dt(m.matched_at)}`,
   `<a href="#/new?parent=${id}" class="btn">再取込・再照合</a><button type="button" class="btn btn-p" data-act="report" data-id="${id}">Excelレポート出力</button>`, '<a href="#/matches" class="back">← 照合一覧</a>')}
 <div class="tcards" aria-label="合計の照合">
   <div class="tcard"><div class="k">売上額(自社)</div><div class="v">${fAmt(t.s[0])}</div><div class="d">売上データ 合計(${fAmt(t.s_rows)}行)</div></div>
   <div class="tcard"><div class="k">受領額(得意先)</div><div class="v">${fAmt(t.r[0])}</div><div class="d">受領データ 合計(${fAmt(t.r_rows)}行)</div></div>
   <div class="tcard ${t.d[0] ? 'is-diff' : 'is-ok'}"><div class="k">差額(売上−受領)</div><div class="v">${signed(fAmt, t.d[0])}</div>
-    <div class="d">${cnt.mz_slips ? `<a href="${base + qs({ view: 'match', fjudge: '月ずれ' })}">月ずれ ${fAmt(cnt.mz_slips)}伝票</a> ・ ` : ''}${cnt.frac_amt ? `うち端数 <b>${signed(fAmt, cnt.frac_amt)}</b>(<a href="${base + qs({ view: 'match', fjudge: '端数一致' })}">${fAmt(cnt.frac_slips)}伝票</a>) ・ ` : ''}${t.d[0] ? `<a href="${base}?view=day">日別で内訳を確認</a> ・ <a href="${base}?view=diff">差異明細 ${fAmt(cnt.diff)}行</a>` : '✓ 合計は一致しています'}</div></div>
+    <div class="d">${cnt.mz ? `<a href="${base + qs({ view: 'match', fjudge: '月ずれ' })}">月ずれ ${fAmt(cnt.mz)}行</a> ・ ` : ''}${cnt.frac_amt ? `うち端数 <b>${signed(fAmt, cnt.frac_amt)}</b>(<a href="${base + qs({ view: 'match', fjudge: '端数一致' })}">${fAmt(cnt.frac_slips)}伝票</a>) ・ ` : ''}${t.d[0] ? `<a href="${base}?view=day">日別で内訳を確認</a> ・ <a href="${base}?view=diff">差異明細 ${fAmt(cnt.diff)}行</a>` : '✓ 合計は一致しています'}</div></div>
 </div>
 <section class="panel"><nav class="tabs" aria-label="照合結果">${tabs}</nav>${body}</section>` };
   }
 
   // 明細の判定バッジ(端数一致は伝票の差額も表示)
-  const lineBadge = x => x.judge === '端数一致'
+  const lineBadge = x => x.judge === '月ずれ' ? '<span class="b b-mz">月ずれ</span>' : x.judge === '端数一致'
     ? `<span class="b b-fr" title="伝票の差額 ${h(signed(fAmt, x.gd || 0))}円(±${RM.TOL}円以内)">端数一致 ${h(signed(fAmt, x.gd || 0))}</span>`
     : `<span class="b ${x.judge === '一致' ? 'b-ok' : x.judge === '未受領' ? 'b-un' : 'b-diff'}">${h(x.judge)}</span>`;
   async function pageDetail(id, q) {
@@ -2228,7 +2236,7 @@ ${head(`照合結果:${h(m.cust)} ${h(m.cust_name || '')}`, `${fmtDate(m.date_fr
     const groupRows = g => `<tr class="grp ${g.ok ? '' : g.noorder ? '' : 'r-diff'}"><td colspan="4"><b>${g.noorder ? '(注文番号なし)' : '注文番号 ' + h(g.order)}</b>
         <span class="sub">${g.ls.length}行${g.stores.length ? ' ・ 店番 ' + h(g.stores.join('、')) : ''}${g.other ? ' ・ <b>他の日付を含む</b>(' + g.dates.map(x => fmtDate(x)).join('、') + ')' : ''}</span></td>
         <td colspan="3" class="n">伝票計:売上 <b>${fAmt(g.s)}</b> ・ 受領 <b>${fAmt(g.r)}</b> ・ 差額 ${dcell(fAmt, g.d)}</td><td colspan="6"></td>
-        <td colspan="2">${g.ok && g.mz ? '<span class="b b-mz">月ずれ</span> ' : ''}${g.noorder ? '<span class="b b-un">対象外</span>' : g.frac ? `<span class="b b-fr">伝票端数一致 ${signed(fAmt, g.d)}</span>` : g.ok ? '<span class="b b-ok">伝票一致</span>' : '<span class="b b-diff">伝票不一致</span>'}</td></tr>` +
+        <td colspan="2">${g.mz ? '<span class="b b-mz">月ずれ</span>' : g.noorder ? '<span class="b b-un">対象外</span>' : g.frac ? `<span class="b b-fr">伝票端数一致 ${signed(fAmt, g.d)}</span>` : g.ok ? '<span class="b b-ok">伝票一致</span>' : '<span class="b b-diff">伝票不一致</span>'}</td></tr>` +
       g.ls.map(x => `<tr class="${x.tdate === dkey ? '' : 'other'}"><td><span class="b ${x.side === '売上' ? 'b-s' : 'b-r'}">${x.side}</span></td><td>${fmtDate(x.tdate)}</td>
         <td title="${h(x.store_code ? '店舗コード ' + x.store_code : '')}">${h(x.store)}</td><td class="txt">${h(x.store_name)}</td><td>${h(x.partner_code)}</td><td class="txt">${h(x.name)}</td><td>${h(x.slip_no || '')}</td>
         ${mc(x, '売上')}${mc(x, '受領')}<td>${lineBadge(x)}</td><td>${h(x.basis || '')}</td></tr>`).join('');
@@ -2251,7 +2259,7 @@ ${head(`日別の明細:${h(r.k1)}`, '伝票番号(相手先注文番号)ごと�
   ${orderTable(od.unmatched, 'この日の伝票はすべて伝票番号別で一致しています。')}</section>
 <section class="card"><div class="row"><h2>②伝票番号別で一致の明細</h2><span class="sub">${sm.n}伝票 ・ 売上 ${fAmt(sm.s)} ・ 受領 ${fAmt(sm.r)}${sm.nf ? ` ・ 差額(端数) ${dcell(fAmt, sm.s - sm.r)}` : ''}</span></div>
   ${orderTable(od.matched, '伝票番号別で一致した伝票はありません。')}
-  <p class="note">伝票の差額が±${RM.TOL}円以内(0円を除く)の伝票は「伝票端数一致」として一致側に表示します。売上と受領の計上月が違う伝票には「月ずれ」と表示します。「判定」「照合基準」は①〜⑦の照合での最終結果です。他の日付の明細(同じ注文番号)は薄い色で表示しています。注文番号が空欄の明細は伝票番号では照合できないため「対象外」として不一致側に表示します。</p></section>
+  <p class="note">伝票の差額が±${RM.TOL}円以内(0円を除く)の伝票は「伝票端数一致」として一致側に表示します。取引日付が当月より前(月ずれ)の明細を含む伝票は「月ずれ」として一致側に表示します。「判定」「照合基準」は①〜⑦の照合での最終結果です。他の日付の明細(同じ注文番号)は薄い色で表示しています。注文番号が空欄の明細は伝票番号では照合できないため「対象外」として不一致側に表示します。</p></section>
 <section class="card"><h2>確認状況</h2>
   <form data-form="detail-confirm" data-id="${id}" data-view="${view}" data-key="${h(key)}" style="display:flex;flex-direction:column;gap:10px">
     <label class="chk" style="font-size:14px"><input type="checkbox" name="checked" value="1"${r.checked ? ' checked' : ''}> 確認済みにする</label>
