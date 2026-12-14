@@ -85,7 +85,7 @@ input[type=checkbox]{accent-color:var(--primary);width:16px;height:16px}
 .b{display:inline-block;padding:4px 10px;border-radius:99px;font-size:11.5px;font-weight:700;white-space:nowrap}
 .b-ok{background:var(--ok-bg);color:var(--ok)}.b-diff{background:var(--diff-bg);color:var(--diff)}
 .b-s{background:var(--s-bg);color:var(--s)}.b-r{background:var(--r-bg);color:var(--r)}.b-g{background:#E8F1FC;color:#1A5FB4}
-.b-std{background:#E8F1FC;color:#1A5FB4}
+.b-std{background:#E8F1FC;color:#1A5FB4}.b-un{background:#E9ECF1;color:#4A5568}.tbl tr.r-un td{background:#F6F7F9}
 .big{font-size:15px;padding:6px 16px}
 /* タブ */
 .panel{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
@@ -702,9 +702,15 @@ a.chip.on{background:var(--grad);color:#fff}
     if (typeof v === 'boolean') return v ? 'True' : 'False';
     return String(v).replace(/　/g, ' ').trim();
   }
+  // 照合に使うコード(相手先注文番号・店番・商品コード・販売先コードなど)は、数値として読めるものは数値に変換して比較する。
+  // 先頭の0、小数点以下の0(123.0)、桁区切りのカンマ(1,234)、指数表記(4.9E+12)、全角数字を吸収する。英字などを含むコードは文字列のまま
+  const intStr = n => (Number.isSafeInteger(n) ? String(n) : BigInt(n).toString());
   function code(v) {
+    if (typeof v === 'number' && Number.isFinite(v)) return Number.isInteger(v) ? intStr(v) : String(v);
     const s = text(v).normalize('NFKC').trim();
-    if (/^\d+$/.test(s)) return s.replace(/^0+/, '') || '0';
+    let m;
+    if ((m = /^(\d+)(?:\.0*)?$/.exec(s)) || (m = /^(\d{1,3}(?:,\d{3})+)(?:\.0*)?$/.exec(s))) return m[1].replace(/,/g, '').replace(/^0+/, '') || '0';
+    if (/^\d+(\.\d+)?[eE]\+?\d+$/.test(s)) { const n = Number(s); if (Number.isInteger(n)) return intStr(n); }
     return s;
   }
   const isBlank = v => text(v) === '';
@@ -912,26 +918,6 @@ a.chip.on{background:var(--grad);color:#fff}
   const hasAny = r => !!r.any || r.some(v => !isBlank(v));
   // 表示用の日付(読めなければ元の文字のまま。エラーにはしない)
   const optDate = v => { if (isBlank(v)) return ''; try { return date(v); } catch (_) { return text(v); } };
-  // 照合の対象外にした行(除外明細)。数値が読めない項目は 数量・重量 0、金額 null(不明)とする
-  const numOr = (v, fn, dflt) => { try { return fn(number(v)); } catch (_) { return dflt; } };
-  function exLine(g, rowNo, reason, store) {
-    return { row_no: rowNo, reason, tdate: optDate(g('tdate')), order_no: code(g('order_no')), store: store === undefined ? code(g('store')) : store,
-      partner_code: code(g('partner_code')), name: text(g('name')), qty: numOr(g('qty'), toMilli, 0), wt: numOr(g('wt'), toMilli, 0), amt: numOr(g('amt'), toAmount, null) };
-  }
-  // 取込データの合計: 照合の処理とは別に、ファイルのデータ行(何か値のある行)をすべて数え、金額列を合計する
-  function fileTotals(rows, start, get) {
-    const t = { rows: 0, amt: 0, qty: 0, wt: 0, bad: 0 };
-    for (let i = start; i < rows.length; i++) {
-      const r = rows[i];
-      if (!r || !hasAny(r)) continue;
-      t.rows++;
-      const a = numOr(get(r, 'amt'), toAmount, null);
-      if (a === null) t.bad++; else t.amt += a;
-      t.qty += numOr(get(r, 'qty'), toMilli, 0); t.wt += numOr(get(r, 'wt'), toMilli, 0);
-    }
-    return t;
-  }
-  // 自社商品コード(商品識別コード)は9桁。Excelで数値になり先頭ゼロが落ちた場合は補う
   const ownCode = v => { const s = text(v).normalize('NFKC').trim(); return /^\d{1,8}$/.test(s) ? s.padStart(9, '0') : s; };
   RM.ownCode = ownCode;
   RM.hasAny = hasAny;
@@ -961,17 +947,16 @@ a.chip.on{background:var(--grad);color:#fff}
     }
     const [cust, info] = [...custs.entries()][0];
     if (!cust) throw new ReadError('売上データの販売先コード(7列目)が空欄です。');
-    const lines = [], errors = [], depts = new Map(), excluded = [];
+    const lines = [], errors = [], depts = new Map();
     const stats = { total: 0, target: 0, skipped_blank: 0, other_cust: 0, out_of_period: 0, error: 0, partner_blank: 0, store_none: 0 };
-    const totals = fileTotals(rows, 1, (r, k) => cell(r, C[k]));
     for (let i = 1; i < rows.length; i++) {
       const r = rows[i], g = k => cell(r, C[k]);
-      if (isKeyBlank(r)) { if (hasAny(r)) { stats.skipped_blank++; excluded.push(exLine(g, i + 1, '読み飛ばし(取引日付・相手先注文番号・商品識別コードが空欄。空行・合計行など)')); } continue; }
+      if (isKeyBlank(r)) { if (hasAny(r)) stats.skipped_blank++; continue; }
       stats.total++;
       const rv = readValues(g, SALES_FIELDS);
-      if (rv.error) { stats.error++; errors.push({ file: '売上', row: i + 1, ...rv.error }); excluded.push(exLine(g, i + 1, '取込エラー:' + rv.error.msg)); continue; }
+      if (rv.error) { stats.error++; errors.push({ file: '売上', row: i + 1, ...rv.error }); continue; }
       const { tdate: td, qty: q, wt: w, amt: a } = rv.values;
-      if (dfrom && (td < dfrom || td > dto)) { stats.out_of_period++; excluded.push(exLine(g, i + 1, '照合期間外')); continue; }
+      if (dfrom && (td < dfrom || td > dto)) { stats.out_of_period++; continue; }
       // 部署(部門コード・部門略称)を照合対象の行から集める
       const dc = text(g('dept'));
       if (dc || text(g('dept_name'))) {
@@ -987,7 +972,7 @@ a.chip.on{background:var(--grad);color:#fff}
         slip_no: text(g('slip_no')), sales_date: optDate(g('sales_date')), own_code: ownCode(g('own_code')), name: text(g('name')), qty: toMilli(q), wt: toMilli(w), amt: toAmount(a) });
     }
     stats.target = lines.length;
-    return { lines, errors, stats, excluded, totals, cust, custName: info.name, depts: [...depts.values()].sort((a, b) => b.rows - a.rows || a.code.localeCompare(b.code)) };
+    return { lines, errors, stats, cust, custName: info.name, depts: [...depts.values()].sort((a, b) => b.rows - a.rows || a.code.localeCompare(b.code)) };
   }
 
   // ================================================================ 出荷先マスタ(店舗コード → 相手先店番)
@@ -1210,21 +1195,20 @@ a.chip.on{background:var(--grad);color:#fff}
     }
     const fields = [['tdate', 'date'], ['qty'], ['wt'], ['amt']].filter(([k]) => cols[k]).map(([k, kind]) => ({
       key: k, label: RM.ROLE_LABEL[k], kind: kind || 'num', fmt: cols[k].date_format, col: cols[k].col_no, header: cols[k].header }));
-    const ck = code(cust), lines = [], errors = [], excluded = [];
+    const ck = code(cust), lines = [], errors = [];
     const stats = { total: 0, target: 0, skipped_blank: 0, other_cust: 0, out_of_period: 0, error: 0, store_none: 0 };
-    const totals = fileTotals(rows, lay.data_start_row - 1, (r, k) => (cols[k] ? cell(r, cols[k].col_no) : undefined));
     for (let i = lay.data_start_row - 1; i < rows.length; i++) {
       const r = rows[i], g = k => (cols[k] ? cell(r, cols[k].col_no) : undefined);
       if (isBlank(g('tdate')) && isBlank(g('order_no')) && isBlank(g('partner_code'))) {
-        if (hasAny(r)) { stats.skipped_blank++; excluded.push(exLine(g, i + 1, '読み飛ばし(取引日付・相手先注文番号・相手先商品コードが空欄。空行・合計行など)')); }
+        if (hasAny(r)) stats.skipped_blank++;
         continue;
       }
       stats.total++;
-      if (cols.cust && !isBlank(g('cust')) && code(g('cust')) !== ck) { stats.other_cust++; excluded.push(exLine(g, i + 1, `他の販売先(販売先コード ${code(g('cust'))})`)); continue; }
+      if (cols.cust && !isBlank(g('cust')) && code(g('cust')) !== ck) { stats.other_cust++; continue; }
       const rv = readValues(g, fields);
-      if (rv.error) { stats.error++; errors.push({ file: '受領', row: i + 1, ...rv.error }); excluded.push(exLine(g, i + 1, '取込エラー:' + rv.error.msg)); continue; }
+      if (rv.error) { stats.error++; errors.push({ file: '受領', row: i + 1, ...rv.error }); continue; }
       const td = rv.values.tdate, q = rv.values.qty || 0, w = rv.values.wt || 0, a = rv.values.amt;
-      if (dfrom && (td < dfrom || td > dto)) { stats.out_of_period++; excluded.push(exLine(g, i + 1, '照合期間外')); continue; }
+      if (dfrom && (td < dfrom || td > dto)) { stats.out_of_period++; continue; }
       const pc = code(g('partner_code'));
       // 店番変換を指定したレイアウト(標準)は、店舗コードを出荷先マスタで相手先店番に変換する。それ以外は店舗コードを相手先店番として使う
       const sc = lay.store_conv ? shop.convert(g('store')) : { store: code(g('store')), code: code(g('store')), name: '', status: 'raw' };
@@ -1233,7 +1217,7 @@ a.chip.on{background:var(--grad);color:#fff}
         partner_code: pc, name: text(g('name')), qty: toMilli(q), wt: toMilli(w), unit_price: text(g('unit_price')), amt: toAmount(a) });
     }
     stats.target = lines.length;
-    return { lines, errors, stats, excluded, totals };
+    return { lines, errors, stats };
   }
 
   // ================================================================ 照合
@@ -1242,7 +1226,7 @@ a.chip.on{background:var(--grad);color:#fff}
     day: { label: '日別', keys: ['tdate'], heads: ['取引日付'], full: false },
   };
   for (const v of Object.values(RM.VIEWS)) v.k1 = v.heads[0];
-  RM.JUDGE = { ok: ['一致', 'b-ok', ''], diff: ['差異あり', 'b-diff', 'r-diff'], sonly: ['自社のみ', 'b-s', 'r-s'], ronly: ['受領のみ', 'b-r', 'r-r'] };
+  RM.JUDGE = { unrec: ['未受領', 'b-un', 'r-un'], ok: ['一致', 'b-ok', ''], diff: ['差異あり', 'b-diff', 'r-diff'], sonly: ['自社のみ', 'b-s', 'r-s'], ronly: ['受領のみ', 'b-r', 'r-r'] };
 
   // ---------------------------------------------------------------- 6段階照合(順送り)
   // ①〜⑥の順にキーで売上・受領を集計し、差異金額(売上金額合計 − 受領金額合計)が0のキーの明細を「一致」とする(片側だけの明細でも0円なら一致)。
@@ -1285,7 +1269,23 @@ a.chip.on{background:var(--grad);color:#fff}
         for (const x of a.ls) { x.judge = '一致'; x.basis = st.label; x.basis_no = st.no; x.mkey = key; }
       }
     }
+    // 未受領: 最新の日付から遡り、受領データが1件もない日は「未受領」。受領が来ている日(受領データの最終日)より前の日は「不一致」のまま
+    const maxR = lastReceiptDate(receipt);
+    for (const x of sales) if (!x.basis_no && x.tdate > maxR) x.judge = '未受領';
   }
+  // 受領データの最終日(受領が1件もなければ空 = すべての日が未受領)
+  function lastReceiptDate(receipt) { let m = ''; for (const x of receipt) if (x.tdate > m) m = x.tdate; return m; }
+  // 日別の行のうち、受領データが無く受領の最終日より後の日を「未受領」にする(差異金額が0の日は一致のまま)
+  function markUnreceived(rows, l) {
+    const maxR = lastReceiptDate(l.receipt);
+    for (const row of rows) {
+      if (row.ok || row.rrow || !(row.key[0] > maxR)) continue;
+      const [label, badge, rowCls] = RM.JUDGE.unrec;
+      Object.assign(row, { judge: 'unrec', judge_label: label, judge_short: label, badge, row_cls: rowCls });
+    }
+    return rows;
+  }
+  const LINES_VER = 4;
   RM.runMatch = runMatch;
   const MAX_ERRORS = 500;
 
@@ -1313,14 +1313,13 @@ a.chip.on{background:var(--grad);color:#fff}
     return {
       parent_id: parentId || null, cust, cust_name: custName, date_from: period[0], date_to: period[1],
       sales_file: salesName, receipt_file: receiptName, layout_name: lay.name, created_at: now(),
-      stats: { sales: s.stats, receipt: r.stats, error_count: errors.length, error_groups: groupErrors(errors), layout_assigned: assigned, shop_count: shop.size, receipt_store_conv: !!lay.store_conv,
-        file_totals: { sales: s.totals, receipt: r.totals } },
-      depts: s.depts, errors: errors.slice(0, MAX_ERRORS), sales: s.lines, receipt: r.lines, excluded: { sales: s.excluded, receipt: r.excluded },
+      stats: { sales: s.stats, receipt: r.stats, error_count: errors.length, error_groups: groupErrors(errors), layout_assigned: assigned, shop_count: shop.size, receipt_store_conv: !!lay.store_conv },
+      depts: s.depts, errors: errors.slice(0, MAX_ERRORS), sales: s.lines, receipt: r.lines,
     };
   };
 
   RM.confirm = async draft => {
-    const { sales, receipt, excluded, ...m } = draft;
+    const { sales, receipt, ...m } = draft;
     m.status = 'done';
     m.matched_at = now();
     let id;
@@ -1334,7 +1333,7 @@ a.chip.on{background:var(--grad);color:#fff}
       id = await RM.db.put('matches', m);
     }
     runMatch(sales, receipt);
-    await RM.db.put('lines', { id, sales, receipt, excluded });
+    await RM.db.put('lines', { id, sales, receipt, v: LINES_VER });
     RM._cache = null;
     await RM.refreshSummary(id);
     return id;
@@ -1355,7 +1354,10 @@ a.chip.on{background:var(--grad);color:#fff}
     if (RM._cache && RM._cache.id === id) return RM._cache;
     const l = (await RM.db.get('lines', id)) || { id, sales: [], receipt: [] };
     // 以前の版のデータ(判定項目なし)は、開いたときに①〜⑥で判定する
-    if (l.sales.some(x => x.judge === undefined) || l.receipt.some(x => x.judge === undefined)) runMatch(l.sales, l.receipt);
+    if (l.v !== LINES_VER) {
+      for (const x of l.sales.concat(l.receipt)) for (const k of ['order_no', 'partner_code', 'store']) if (typeof x[k] === 'string' && !x[k].startsWith('[')) x[k] = code(x[k]);
+      runMatch(l.sales, l.receipt);
+    }
     RM._cache = l;
     return l;
   }
@@ -1405,6 +1407,7 @@ a.chip.on{background:var(--grad);color:#fff}
     for (const x of l.sales) if (x.store && x.store_name && !sn.has(x.store)) sn.set(x.store, x.store_name);
     for (const x of l.receipt) if (x.store && x.store_name && !sn.has(x.store)) sn.set(x.store, x.store_name);
     const rows = aggregateKeys(l, v.keys, null, v.full);
+    if (view === 'day') markUnreceived(rows, l);
     const short = (arr, all) => (arr.length > 3 ? `${arr.slice(0, 3).join('、')} …他${arr.length - 3}店` : all);
     for (const row of rows) {
       const k = row.key, s = row.srow, r = row.rrow;
@@ -1450,13 +1453,15 @@ a.chip.on{background:var(--grad);color:#fff}
   };
   RM.counts = async id => {
     const l = await lines(id), out = { basis: {} };
-    out.day = aggregateKeys(l, RM.VIEWS.day.keys, null, false).filter(r => !r.ok).length;
+    const days = markUnreceived(aggregateKeys(l, RM.VIEWS.day.keys, null, false), l);
+    out.day = days.filter(r => !r.ok).length;
+    out.unrec_days = days.filter(r => r.judge === 'unrec').length;
+    out.unrec = l.sales.filter(x => x.judge === '未受領').length;
     out.diff_s = l.sales.filter(x => x.judge !== '一致').length;
     out.diff_r = l.receipt.filter(x => x.judge !== '一致').length;
     out.diff = out.diff_s + out.diff_r;
     for (const x of l.sales.concat(l.receipt)) if (x.judge === '一致') out.basis[x.basis_no] = (out.basis[x.basis_no] || 0) + 1;
     out.match = Object.values(out.basis).reduce((a, b) => a + b, 0);
-    out.excluded = l.excluded ? l.excluded.sales.length + l.excluded.receipt.length : 0;
     return out;
   };
   RM.refreshSummary = async id => {
@@ -1491,39 +1496,19 @@ a.chip.on{background:var(--grad);color:#fff}
 
   // ---------------------------------------------------------------- 差異明細・一致明細
   // kind: diff 判定が不一致の明細 / match 一致の明細。売上・受領を1つの一覧にする
-  RM.lineList = async (id, kind) => {
+  RM.lineList = async (id, kind) => {  // kind: diff 不一致・未受領 / match 一致 / all 両方(Excel用)
     const l = await lines(id), cf = await confs(id), out = [], isMatch = kind === 'match';
     for (const [side, ls] of [['売上', l.sales], ['受領', l.receipt]]) for (const x of ls) {
       if ((x.judge === '一致') !== isMatch) continue;
       const c = cf[x.lk];
       out.push(Object.assign({}, x, { side, checked: !!(c && c.checked), comment: c ? c.comment : '', updated_at: c ? c.updated_at : '' }));
     }
+    if (kind === 'all') return (await RM.lineList(id, 'diff')).concat(await RM.lineList(id, 'match'));
     const pad = n => String(n).padStart(9, '0');
     const sk = x => (isMatch ? [x.basis_no, x.mkey, x.side === '売上' ? 0 : 1, x.tdate, x.order_no, x.store, x.partner_code, pad(x.row_no)]
       : [x.tdate, x.store, x.order_no, x.partner_code, x.side === '売上' ? 0 : 1, pad(x.row_no)]).join('\u0001');
     const keyed = out.map(x => [sk(x), x]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     return keyed.map(k => k[1]);
-  };
-  // 除外明細(照合の対象外にした行)。以前の版で作った照合には無い(null)
-  RM.excludedList = async id => {
-    const l = await lines(id);
-    if (!l.excluded) return null;
-    return l.excluded.sales.map(x => Object.assign({ side: '売上' }, x)).concat(l.excluded.receipt.map(x => Object.assign({ side: '受領' }, x)));
-  };
-  // 差異明細 + 一致明細 + 除外明細 の行数・金額が、取込データ(ファイルの全データ行)の行数・金額合計と合うか
-  RM.checkTotals = async id => {
-    const m = await RM.getMatch(id), l = await lines(id);
-    const ft = m && m.stats && m.stats.file_totals;
-    if (!ft || !l.excluded) return null;
-    const part = ls => ({ n: ls.length, amt: ls.reduce((t, x) => t + (x.amt || 0), 0), bad: ls.filter(x => x.amt === null).length });
-    const side = (ls, ex, f) => {
-      const diff = part(ls.filter(x => x.judge !== '一致')), match = part(ls.filter(x => x.judge === '一致')), exc = part(ex);
-      const sum = { n: diff.n + match.n + exc.n, amt: diff.amt + match.amt + exc.amt };
-      const file = { n: f.rows, amt: f.amt, bad: f.bad };
-      return { diff, match, exc, sum, file, dn: sum.n - file.n, damt: sum.amt - file.amt, ok: sum.n === file.n && sum.amt === file.amt };
-    };
-    const s = side(l.sales, l.excluded.sales, ft.sales), r = side(l.receipt, l.excluded.receipt, ft.receipt);
-    return { s, r, ok: s.ok && r.ok };
   };
   RM.setLineConfirmation = async (id, lk, checked, comment) => {
     if (!/^[SR]\|/.test(String(lk))) throw new Error('明細のキーが不正です');
@@ -1571,19 +1556,11 @@ a.chip.on{background:var(--grad);color:#fff}
       [{ v: t.s[0], s: st(0, 0, 5) }, { v: t.r[0], s: st(0, 0, 5) }, { v: t.d[0], s: st(0, 0, t.d[0] ? 6 : 7) }],
       [P('売上データ 合計'), P('受領データ 合計'), P(t.d[0] ? '日別シートで内訳を確認' : '一致')], [],
       [H('切り口'), H('件数'), H('内容')]];
-    sum.push([C('日別'), C(cnt.day), C('金額が不一致の日数')]);
-    sum.push([C('差異明細'), C(cnt.diff), C(`不一致の明細(売上 ${cnt.diff_s.toLocaleString()}行・受領 ${cnt.diff_r.toLocaleString()}行)`)]);
+    sum.push([C('日別'), C(cnt.day - cnt.unrec_days), C('金額が不一致の日数(未受領を除く)')]);
+    sum.push([C('未受領'), C(cnt.unrec_days), C(`受領データがまだ来ていない日数(売上明細 ${cnt.unrec.toLocaleString()}行)`)]);
+    sum.push([C('差異明細'), C(cnt.diff), C(`不一致・未受領の明細(売上 ${cnt.diff_s.toLocaleString()}行・受領 ${cnt.diff_r.toLocaleString()}行)`)]);
     sum.push([C('一致明細'), C(cnt.match), C('①〜⑥の照合で一致した明細')]);
     for (const x of RM.STEPS) sum.push([C('  ' + x.label), C(cnt.basis[x.no] || 0), C(x.keys.map(k => RM.KEY_LABEL[k]).join('・') + ' で一致')]);
-    const chk = await RM.checkTotals(id);
-    sum.push([], [H('金額チェック'), H('売上金額(行数)'), H('受領金額(行数)')]);
-    if (chk) {
-      const cv = (p, f2 = 0) => C(`${p.amt.toLocaleString()}(${p.n.toLocaleString()}行)`, f2);
-      for (const [label, k] of [['差異明細', 'diff'], ['一致明細', 'match'], ['除外明細', 'exc'], ['3区分の合計', 'sum'], ['取込データの合計', 'file']]) sum.push([C(label), cv(chk.s[k]), cv(chk.r[k])]);
-      const okc = x => C(x.ok ? '一致(OK)' : `不一致(差 金額 ${x.damt.toLocaleString()}・行数 ${x.dn.toLocaleString()})`, x.ok ? 0 : 3);
-      sum.push([C('チェック結果'), okc(chk.s), okc(chk.r)]);
-      if (chk.s.file.bad || chk.r.file.bad) sum.push([C('金額が読めない行'), C(`${chk.s.file.bad}行`), C(`${chk.r.file.bad}行`)]);
-    } else sum.push([C('(以前の版の照合のため、再取込するとチェックできます)'), C(''), C('')]);
     sheets.push({ name: 'サマリ', widths: [24, 26, 26, 10], rows: sum, heights: { 2: 30, 3: 26, 4: 26 },
       merges: ['B3:C3', 'B4:C4', 'B5:C5', 'B7:C7', 'B8:C8', 'B9:C9', 'B10:C10'] });
     const custTitle = `販売先:${m.cust} ${m.cust_name || ''}`.trim();
@@ -1625,7 +1602,7 @@ a.chip.on{background:var(--grad);color:#fff}
     // 差異明細・一致明細(日別伝票商品別シートの形式: キー列 → 売上・受領・差異(数量・重量・金額) → 判定 → 自社売上の情報)
     const LMS = [{ key: 'qty', label: '数量', idx: 1, fmt: 2 }, { key: 'wt', label: '重量', idx: 2, fmt: 3 }, { key: 'amt', label: '金額', idx: 0, fmt: 1 }];
     const lineSheet = async (kind, title, name) => {
-      const ls = await RM.lineList(id, kind), isDiff = kind === 'diff';
+      const ls = await RM.lineList(id, kind), isDiff = true;
       const keyH = ['区分', '取引日付', '相手先注文番号', '相手先店番', '店舗名', '相手先商品コード', '商品名'];
       const tail = ['判定', '照合基準', '照合キー', '店舗コード', '売上伝票番号', '売上日付', 'ファイル行'].concat(isDiff ? ['確認済み', 'コメント'] : []);
       const names = keyH.concat(...['売上', '受領', '差異'].map(g => LMS.map(x => `${g} ${x.label}`)), tail);
@@ -1635,7 +1612,7 @@ a.chip.on{background:var(--grad);color:#fff}
       rows.push(hdr);
       const tot = { s: [0, 0, 0], r: [0, 0, 0], d: [0, 0, 0] };
       for (const x of ls) {
-        const isS = x.side === '売上', f = isDiff ? (isS ? 2 : 3) : 0;
+        const isS = x.side === '売上', f = x.judge === '一致' ? 0 : (isS ? 2 : 3);
         const arr = [x.amt, x.qty, x.wt], d = isS ? arr : arr.map(v => -v);
         const out = [x.side, fmtDate(x.tdate), x.order_no, x.store, x.store_name, x.partner_code, x.name].map(v => C(v, f));
         for (const tr of [isS ? arr : null, isS ? null : arr, d]) for (const mm of LMS) out.push(tr ? C(mval(tr, mm), f, qfmt(mm, mval(tr, mm))) : C(null, f));
@@ -1653,33 +1630,7 @@ a.chip.on{background:var(--grad);color:#fff}
       sheets.push({ name, freeze: true, freezeRows: hr, filter: true, rows, filterRef: `A${hr}:${RM.colName(names.length)}${last}`,
         widths: [7, 12, 16, 11, 20, 18, 28].concat(Array(9).fill(11), [8, 24, 30, 12, 16, 13, 9], isDiff ? [9, 40] : []) });
     };
-    await lineSheet('diff', '①〜⑥の照合で不一致となった明細(差異 = 売上 − 受領)', '差異明細');
-    await lineSheet('match', '①〜⑥の照合で一致した明細(照合基準・照合キーで絞り込めます)', '一致明細');
-    // 除外明細: 照合の対象外にした行(読み飛ばし・取込エラー・他の販売先)
-    const exs = (await RM.excludedList(id)) || [];
-    {
-      const keyH = ['区分', 'ファイル行', '除外理由', '取引日付', '相手先注文番号', '店舗コード', '相手先商品コード', '商品名'];
-      const names = keyH.concat(...['売上', '受領'].map(g => LMS.map(x => `${g} ${x.label}`)));
-      const rows = top('照合の対象外にした明細(空行・合計行などの読み飛ばし、取込エラー、他の販売先)');
-      const hdr = keyH.map(H).concat(...[11, 12].map(k => LMS.map(() => ({ v: '', s: st(0, 0, k) }))));
-      names.forEach((t, i) => { hdr[i].v = t; });
-      rows.push(hdr);
-      const tot = { s: [0, 0, 0], r: [0, 0, 0] };
-      for (const x of exs) {
-        const isS = x.side === '売上', arr = [x.amt, x.qty, x.wt];
-        const out = [x.side, x.row_no, x.reason, fmtDate(x.tdate), x.order_no, x.store, x.partner_code, x.name].map(v => C(v));
-        for (const tr of [isS ? arr : null, isS ? null : arr]) for (const mm of LMS) out.push(tr && tr[mm.idx] !== null ? C(mval(tr, mm), 0, qfmt(mm, mval(tr, mm))) : C(null));
-        rows.push(out);
-        for (let i = 0; i < 3; i++) (isS ? tot.s : tot.r)[i] += arr[i] || 0;
-      }
-      const hr = 4, last = hr + exs.length;
-      const totRow = [{ v: `合計(${exs.length.toLocaleString()}行)`, s: st(0, 0, 8) }];
-      for (let i = 1; i < keyH.length; i++) totRow.push({ v: '', s: st(0, 0, 8) });
-      for (const arr of [tot.s, tot.r]) for (const mm of LMS) totRow.push({ v: mval(arr, mm), s: st(0, qfmt(mm, mval(arr, mm)), 8) });
-      rows.push(totRow);
-      sheets.push({ name: '除外明細', freeze: true, freezeRows: hr, filter: true, rows, filterRef: `A${hr}:${RM.colName(names.length)}${last}`,
-        widths: [7, 10, 50, 12, 16, 12, 18, 28].concat(Array(6).fill(11)) });
-    }
+    await lineSheet('all', '照合明細(判定 = 一致 / 不一致 / 未受領。差異 = 売上 − 受領。判定・照合基準・照合キーのフィルタで絞り込めます)', '照合明細');
     return RM.writeXlsx(sheets);
   };
 
@@ -1952,7 +1903,7 @@ ${head('照合一覧', `全 ${all.length}件 ・ 未確認の差異 ${unc}件(${
     const shopsN = (await RM.db.all('shops')).length;
     return { nav: 'new', title: parent ? '再取込・再照合' : '新規照合', html: `
 ${head(parent ? '再取込・再照合' : '新規照合', '売上データと受領データを取り込みます(期間・販売先はデータから自動で判定)')}
-<div class="msg msg-ok">照合は ①日別 → ②伝票番号 → ③日別-店別 → ④日別-相手先商品別 → ⑤日別-店別-相手先商品別 → ⑥日別-店別-伝票番号別 の順に行います。前の手順で一致した明細は次の手順の対象から外します(一致 = 売上と受領の金額合計の差が0)。<br>店舗コードは出荷先マスタ(登録 ${fAmt(shopsN)}件)で相手先店番に変換します(売上データは81列目「店舗コード」、受領データは店番変換を指定したレイアウト)。相手先商品は、売上データの「販売先商品識別ｺｰﾄﾞ」(13列目)と受領データの「相手先商品コード」で照合します。</div>
+<div class="msg msg-ok">照合は ①日別 → ②伝票番号 → ③日別-店別 → ④日別-相手先商品別 → ⑤日別-店別-相手先商品別 → ⑥日別-店別-伝票番号別 の順に行います。前の手順で一致した明細は次の手順の対象から外します(一致 = 売上と受領の金額合計の差が0)。受領データの最終日より後で受領が来ていない日は「未受領」とします。相手先注文番号・店番・商品コードは数値に変換して照合します(先頭の0などは無視)。<br>店舗コードは出荷先マスタ(登録 ${fAmt(shopsN)}件)で相手先店番に変換します(売上データは81列目「店舗コード」、受領データは店番変換を指定したレイアウト)。相手先商品は、売上データの「販売先商品識別ｺｰﾄﾞ」(13列目)と受領データの「相手先商品コード」で照合します。</div>
 ${shopsN ? '' : '<div class="msg msg-err">出荷先マスタが登録されていません。店番を変換できないため、③⑤⑥の店別の照合がほぼ一致しなくなります。先に<a href="#/shops">出荷先マスタ</a>をアップロードしてください。</div>'}
 <form data-form="new" style="display:flex;flex-direction:column;gap:18px;max-width:1100px">
 ${parent ? `<input type="hidden" name="parent" value="${+parent.id}">` : ''}
@@ -2020,14 +1971,14 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     const m = await RM.getMatch(id);
     if (!m) return { redirect: '/matches', flash: { err: '照合が見つかりません。' } };
     let view = q.get('view') || 'day';
-    if (!['day', 'diff', 'match', 'excluded'].includes(view)) view = 'day';
+    if (!['day', 'diff', 'match'].includes(view)) view = 'day';
     const onlyDiff = q.get('only_diff') === '1', onlyUnc = q.get('only_unc') === '1', kw = (q.get('q') || '').trim();
     const fdate = q.get('fdate') || '', fstore = q.get('fstore') || '', forder = (q.get('forder') || '').trim();
-    const fside = q.get('fside') || '', fbasis = q.get('fbasis') || '', fkey = (q.get('fkey') || '').trim(), freason = q.get('freason') || '';
+    const fside = q.get('fside') || '', fbasis = q.get('fbasis') || '', fkey = (q.get('fkey') || '').trim(), fjudge = q.get('fjudge') || '';
     const t = await RM.totals(id), cnt = await RM.counts(id);
     const base = '#/match/' + id;
-    const href = p => base + qs({ view, fdate, fstore, forder, fside, fbasis, fkey, freason, only_diff: onlyDiff ? 1 : '', only_unc: onlyUnc ? 1 : '', q: kw, page: p });
-    const tabs = [['day', '日別', cnt.day, true], ['diff', '差異明細', cnt.diff, true], ['match', '一致明細', cnt.match, false], ['excluded', '除外明細', cnt.excluded, false]]
+    const href = p => base + qs({ view, fdate, fstore, forder, fside, fbasis, fkey, fjudge, only_diff: onlyDiff ? 1 : '', only_unc: onlyUnc ? 1 : '', q: kw, page: p });
+    const tabs = [['day', '日別', cnt.day, true], ['diff', '差異明細', cnt.diff, true], ['match', '一致明細', cnt.match, false]]
       .map(([k, label, n, warn]) => `<a class="tab ${view === k ? 'on' : ''}" href="${base}?view=${k}">${label} <span class="cnt ${n && warn ? 'has' : ''}">${fAmt(n)}</span></a>`).join('');
     let total = 0, pages = 1, page = 1;
     const paginate = arr => {
@@ -2055,7 +2006,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     <label class="chk">キーワード <input type="search" name="q" value="${h(kw)}" class="cin" style="width:170px" placeholder="コメントなど"></label>
     <button type="submit" class="btn btn-s">表示</button>
     ${fdate || kw ? clear : ''}
-    <span class="legend"><span class="b b-diff">差異あり</span><span class="b b-s">自社のみ</span><span class="b b-r">受領のみ</span><span class="b b-ok">一致</span></span>
+    <span class="legend"><span class="b b-diff">差異あり</span><span class="b b-s">自社のみ</span><span class="b b-r">受領のみ</span><span class="b b-un">未受領</span><span class="b b-ok">一致</span></span>
   </form>
   <div class="inner"><div class="tblscroll"><table class="tbl compact sticky">
     <thead><tr>${V.heads.map(x => `<th>${x}</th>`).join('')}
@@ -2070,39 +2021,6 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
       `<tr><td colspan="${V.heads.length + ms.length * 3 + 1}" class="zero" style="text-align:center;padding:24px">条件に合う行はありません。</td></tr>`}</tbody></table></div>
     ${pager(page, pages, total, href)}
     <p class="note" style="margin-top:8px">${V.k1}をクリックすると明細を表示します。差異 = 売上 − 受領。</p></div>`;
-    } else if (view === 'excluded') {
-      // 除外明細: 照合の対象外にした行
-      let ls = await RM.excludedList(id);
-      if (!ls) body = '<div class="inner" style="padding-top:16px"><div class="msg msg-warn">以前の版で作成した照合のため、除外明細はありません。「再取込・再照合」すると表示されます。</div></div>';
-      else {
-        const rkind = x => x.reason.replace(/[(:].*$/, '');
-        const reasons = [...new Set(ls.map(rkind))].sort();
-        if (fside) ls = ls.filter(x => x.side === fside);
-        if (freason) ls = ls.filter(x => rkind(x) === freason);
-        if (kw) ls = ls.filter(x => [x.name, x.partner_code, x.order_no, x.store, x.reason].some(v => (v || '').includes(kw)));
-        const sumS = ls.filter(x => x.side === '売上'), sumR = ls.filter(x => x.side === '受領'), amt = a => a.reduce((t2, x) => t2 + (x.amt || 0), 0);
-        ls = paginate(ls);
-        const mc = (x, side) => x.side === side
-          ? `<td class="n">${fQty(x.qty)}</td><td class="n">${fWt(x.wt)}</td><td class="n amt ${side === '売上' ? 'as' : 'ar'}">${x.amt === null ? '<span class="neg" title="金額が読めません">不明</span>' : fAmt(x.amt)}</td>`
-          : `<td class="n"></td><td class="n"></td><td class="n amt ${side === '売上' ? 'as' : 'ar'}"></td>`;
-        body = `
-  <form class="bar" data-form="result-filter" data-base="${base}" data-view="${view}">
-    <label class="chk">区分 <select name="fside" class="fld fld-s js-autosubmit"><option value="">すべて</option>${opt('売上', '売上', fside === '売上')}${opt('受領', '受領', fside === '受領')}</select></label>
-    <label class="chk">除外理由 <select name="freason" class="fld fld-s js-autosubmit"><option value="">すべて</option>${reasons.map(x => opt(x, x, x === freason)).join('')}</select></label>
-    <label class="chk">キーワード <input type="search" name="q" value="${h(kw)}" class="cin" style="width:150px" placeholder="商品名・番号など"></label>
-    <button type="submit" class="btn btn-s">表示</button>
-    ${fside || freason || kw ? clear : ''}
-  </form>
-  <div class="sumline"><span>表示中:売上 <b>${fAmt(sumS.length)}</b>行 <b>${fAmt(amt(sumS))}</b>円</span><span>受領 <b>${fAmt(sumR.length)}</b>行 <b>${fAmt(amt(sumR))}</b>円</span></div>
-  <div class="inner"><div class="tblscroll"><table class="tbl compact sticky lines">
-    <thead><tr><th>区分</th><th class="n">ファイル行</th><th>除外理由</th><th>取引日付</th><th>相手先注文番号</th><th>店舗コード</th><th>相手先商品コード</th><th>商品名</th>
-      <th class="gs n">売上<br>数量</th><th class="gs n">売上<br>重量</th><th class="gs n amt">売上<br>金額</th><th class="gr n">受領<br>数量</th><th class="gr n">受領<br>重量</th><th class="gr n amt">受領<br>金額</th></tr></thead>
-    <tbody>${ls.map(x => `<tr><td><span class="b ${x.side === '売上' ? 'b-s' : 'b-r'}">${x.side}</span></td><td class="n">${h(x.row_no)}</td><td class="txt">${h(x.reason)}</td>
-      <td>${fmtDate(x.tdate)}</td><td>${h(x.order_no)}</td><td>${h(x.store)}</td><td>${h(x.partner_code)}</td><td class="txt">${h(x.name)}</td>${mc(x, '売上')}${mc(x, '受領')}</tr>`).join('') ||
-      '<tr><td colspan="14" class="zero" style="text-align:center;padding:24px">除外明細はありません(取り込んだデータ行はすべて照合の対象です)。</td></tr>'}</tbody></table></div>
-    ${pager(page, pages, total, href)}
-    <p class="note" style="margin-top:8px">差異明細・一致明細に含まれない行です(キー項目が空欄の行=空行・合計行など、日付や数値が読めない取込エラーの行、他の販売先の行)。照合の対象外のため、照合結果には含みません(Excelレポートのサマリで取込データとの合計チェックを確認できます)。</p></div>`;
-      }
     } else {
       // 差異明細 / 一致明細: 売上・受領の明細を1行ずつ表示
       const isDiff = view === 'diff';
@@ -2112,6 +2030,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
       for (const x of ls) if (x.store && (!sn.has(x.store) || (!sn.get(x.store) && x.store_name))) sn.set(x.store, x.store_name || '');
       const storeOpts = [...sn.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ja', { numeric: true }));
       if (fside) ls = ls.filter(x => x.side === fside);
+      if (isDiff && fjudge) ls = ls.filter(x => x.judge === fjudge);
       if (fdate) ls = ls.filter(x => x.tdate === fdate);
       if (fstore) ls = ls.filter(x => x.store === fstore);
       if (forder) { const c = code(forder); ls = ls.filter(x => x.order_no.includes(c) || x.order_no.includes(forder)); }
@@ -2139,6 +2058,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     ${isDiff ? '' : `<label class="chk">照合基準 <select name="fbasis" class="fld fld-s js-autosubmit"><option value="">すべて</option>${RM.STEPS.map(x => opt(x.no, x.label, String(x.no) === fbasis)).join('')}</select></label>
     <label class="chk">照合キー <input type="search" name="fkey" value="${h(fkey)}" class="cin" style="width:200px" placeholder="例 2026/12/01 / 104"></label>`}
     <label class="chk">区分 <select name="fside" class="fld fld-s js-autosubmit"><option value="">すべて</option>${opt('売上', '売上', fside === '売上')}${opt('受領', '受領', fside === '受領')}</select></label>
+    ${isDiff ? `<label class="chk">判定 <select name="fjudge" class="fld fld-s js-autosubmit"><option value="">すべて</option>${opt('不一致', '不一致', fjudge === '不一致')}${opt('未受領', '未受領', fjudge === '未受領')}</select></label>` : ''}
     <label class="chk">日付 <select name="fdate" class="fld fld-s js-autosubmit"><option value="">すべて</option>${dateOpts.map(d => opt(d, RM.fmtDate(d), d === fdate)).join('')}</select></label>
     <label class="chk">店番 <select name="fstore" class="fld fld-s js-autosubmit" style="max-width:200px"><option value="">すべて</option>${storeOpts.map(([c, n]) => opt(c, `${c} ${n}`.trim(), c === fstore)).join('')}</select></label>
     <label class="chk">相手先注文番号 <input type="search" name="forder" value="${h(forder)}" class="cin" style="width:130px" placeholder="一部でも可"></label>
@@ -2146,7 +2066,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     ${isDiff ? `<label class="chk"><input type="checkbox" name="only_unc" value="1" class="js-autosubmit"${onlyUnc ? ' checked' : ''}> 未確認のみ表示</label>` : ''}
     <label class="chk">キーワード <input type="search" name="q" value="${h(kw)}" class="cin" style="width:150px" placeholder="商品名・コメントなど"></label>
     <button type="submit" class="btn btn-s">表示</button>
-    ${fside || fdate || fstore || forder || fbasis || fkey || kw || onlyUnc ? clear : ''}
+    ${fside || fjudge || fdate || fstore || forder || fbasis || fkey || kw || onlyUnc ? clear : ''}
   </form>
   ${basisChips}${sumline}
   <div class="inner"><div class="tblscroll"><table class="tbl compact sticky lines">
@@ -2155,7 +2075,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     <tbody>${ls.map(x => `<tr class="${isDiff ? (x.side === '売上' ? 'r-s' : 'r-r') + ' js-conf' : ''}" data-id="${id}" data-lk="${h(x.lk)}">
       <td>${sideBadge(x)}</td><td>${fmtDate(x.tdate)}</td><td>${h(x.order_no)}</td>${storeCell(x)}<td class="txt">${h(x.store_name)}</td><td>${h(x.partner_code)}</td><td class="txt" title="${h(x.name)}">${h(x.name)}</td>
       ${mcells(x, '売上')}${mcells(x, '受領')}
-      <td><span class="b ${x.judge === '一致' ? 'b-ok' : 'b-diff'}">${h(x.judge)}</span></td>
+      <td><span class="b ${x.judge === '一致' ? 'b-ok' : x.judge === '未受領' ? 'b-un' : 'b-diff'}">${h(x.judge)}</span></td>
       <td>${x.basis ? h(x.basis) : '<span class="zero">—</span>'}</td>
       <td class="key">${x.mkey ? `<a href="${base + qs({ view: 'match', fbasis: x.basis_no, fkey: x.mkey })}" title="同じ照合キーで一致した明細を表示">${h(x.mkey)}</a>` : '<span class="zero">—</span>'}</td>
       <td class="n" title="${x.side}ファイルの行">${h(x.row_no)}</td>
@@ -2164,7 +2084,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
       `<tr><td colspan="${ncols}" class="zero" style="text-align:center;padding:24px">${isDiff ? '条件に合う不一致の明細はありません。' : '条件に合う一致の明細はありません。'}</td></tr>`}</tbody></table></div>
     ${pager(page, pages, total, href)}
     <p class="note" style="margin-top:8px">${isDiff
-      ? '①〜⑥のどの照合でも一致しなかった明細です。確認済み・コメントは入力するとすぐ保存されます(Enterで確定)。店番にマウスを乗せると元の店舗コードを表示します。'
+      ? '①〜⑥のどの照合でも一致しなかった明細です。受領データの最終日より後で受領が来ていない日の売上明細は「未受領」、それより前の日は「不一致」です。確認済み・コメントは入力するとすぐ保存されます(Enterで確定)。店番にマウスを乗せると元の店舗コードを表示します。'
       : '照合基準 = どの手順で一致したか、照合キー = 一致したときのキーの値です。照合キーをクリックすると、同じキーで一致した売上・受領の明細をまとめて表示します。'}</p></div>`;
     }
     return { nav: 'matches', title: '照合結果', html: `
@@ -2192,7 +2112,7 @@ ${head(`照合結果:${h(m.cust)} ${h(m.cust_name || '')}`, `${fmtDate(m.date_fr
         ? `<td>${h(x.partner_code)}</td><td>${h(x.name)}</td>`
         : `<td>${h(x.slip_no)}</td><td>${h(x.own_code)}</td><td>${h(x.partner_code || '')}</td><td>${h(x.name)}</td>`}
         <td class="n">${fQty(x.qty)}</td><td class="n">${fWt(x.wt)}</td><td class="n">${fAmt(x.amt)}</td>
-        <td><span class="b ${x.judge === '一致' ? 'b-ok' : 'b-diff'}">${h(x.judge)}</span></td><td>${h(x.basis || '')}</td><td class="key">${h(x.mkey || '')}</td></tr>`).join('') || `<tr><td colspan="${isR ? 11 : 13}" class="zero">${isR ? '受領' : '売上'}側に明細はありません</td></tr>`}</tbody>
+        <td><span class="b ${x.judge === '一致' ? 'b-ok' : x.judge === '未受領' ? 'b-un' : 'b-diff'}">${h(x.judge)}</span></td><td>${h(x.basis || '')}</td><td class="key">${h(x.mkey || '')}</td></tr>`).join('') || `<tr><td colspan="${isR ? 11 : 13}" class="zero">${isR ? '受領' : '売上'}側に明細はありません</td></tr>`}</tbody>
       ${lines.length ? `<tfoot><tr><td colspan="${isR ? 5 : 7}">計</td><td class="n">${fQty(tot[1])}</td><td class="n">${fWt(tot[2])}</td><td class="n">${fAmt(tot[0])}</td><td colspan="3"></td></tr></tfoot>` : ''}</table></div></section>`;
     return { nav: 'matches', title: '明細', html: `
 ${head(`明細:${V.k1} ${h(r.k1)}`, h(r.k2 || ''), '', `<a href="${base}?view=${view}" class="back">← 照合結果(${V.label})に戻る</a>`)}
@@ -2415,7 +2335,7 @@ ${head('バックアップ・復元', 'データはこのPCのブラウザ内に
   const FORMS = {
     'list-filter': async (f, fd) => go('/matches' + qs({ cust: fd.get('cust'), from: fd.get('from'), to: fd.get('to'), unchecked: fd.get('unchecked') })),
     'result-filter': async (f, fd) => go(f.dataset.base.slice(1) + qs({ view: f.dataset.view, fdate: fd.get('fdate'), fstore: fd.get('fstore'), forder: fd.get('forder'),
-      fside: fd.get('fside'), fbasis: fd.get('fbasis'), fkey: fd.get('fkey'), freason: fd.get('freason'), only_diff: fd.get('only_diff'), only_unc: fd.get('only_unc'), q: fd.get('q') })),
+      fside: fd.get('fside'), fbasis: fd.get('fbasis'), fkey: fd.get('fkey'), fjudge: fd.get('fjudge'), only_diff: fd.get('only_diff'), only_unc: fd.get('only_unc'), q: fd.get('q') })),
     'shops-filter': async (f, fd) => go('/shops' + qs({ q: fd.get('q') })),
     'shops-import': async f => {
       const file = await readFile(f.querySelector('input[name=file]'));
