@@ -567,12 +567,13 @@ a.chip.on{background:var(--grad);color:#fff}
   const xesc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
-  // スタイル: fill 0なし 1黄 2青 3赤 4見出し(紺) / fmt 0なし 1金額 2数量 3重量 / bold
+  // スタイル: fill 0なし 1黄 2青 3赤 4見出し(紺) 5灰 / fmt 0なし 1金額 2数量 3重量 / bold
   const FILLS = ['', 'FFF2B3', 'D6E6FA', 'F9D4D4', '17324D'];  // 見出しの色は fillId 6
   const FMTS = [0, 164, 165, 166];
   // kind 0通常(罫線) 1見出し 2太字 3タイトル 4罫線なし 5大きな金額 6大きな金額(赤背景) 7大きな金額(緑背景)
   //      8合計行(fmt 0:文字 1:金額 2:数量 3:重量) 9販売先(太字16pt) 10照合期間(太字13pt)
   function styleId(fill, fmt, kind) {
+    if (fill === 5 && !kind) return 35 + fmt;  // 灰色の背景(月ずれ・未受領)
     if (kind === 8) return 23 + fmt;
     if (kind === 9) return 27;
     if (kind === 10) return 28;
@@ -607,6 +608,8 @@ a.chip.on{background:var(--grad);color:#fff}
     xfs += '<xf numFmtId="0" fontId="4" fillId="9" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
       '<xf numFmtId="0" fontId="7" fillId="9" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
       '<xf numFmtId="0" fontId="2" fillId="13" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>';
+    // 35-38: 灰色の背景(fillId 14)
+    xfs += FMTS.map(n => `<xf numFmtId="${n}" fontId="0" fillId="14" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>`).join('');
     const fills = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
       FILLS.slice(1).map(c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('');
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -620,17 +623,17 @@ a.chip.on{background:var(--grad);color:#fff}
       '<font><b/><sz val="16"/><color rgb="FFB42318"/><name val="游ゴシック"/><family val="3"/><charset val="128"/></font>' +
       '<font><b/><sz val="13"/><color rgb="FF5B3FD6"/><name val="游ゴシック"/><family val="3"/><charset val="128"/></font>' +
       '<font><b/><sz val="14"/><name val="游ゴシック"/><family val="3"/><charset val="128"/></font></fonts>' +
-      `<fills count="14">${fills}<fill><patternFill patternType="solid"><fgColor rgb="FF6D4CE5"/><bgColor indexed="64"/></patternFill></fill>` +
+      `<fills count="15">${fills}<fill><patternFill patternType="solid"><fgColor rgb="FF6D4CE5"/><bgColor indexed="64"/></patternFill></fill>` +
       '<fill><patternFill patternType="solid"><fgColor rgb="FFFDEDED"/><bgColor indexed="64"/></patternFill></fill>' +
       '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F6EE"/><bgColor indexed="64"/></patternFill></fill>' +
       '<fill><patternFill patternType="solid"><fgColor rgb="FFF1EDFF"/><bgColor indexed="64"/></patternFill></fill>' +
-      ['3B5CC4', 'C2611F', '4A4368', 'F4F2FA'].map(c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('') + '</fills>' +
+      ['3B5CC4', 'C2611F', '4A4368', 'F4F2FA', 'E3E5E8'].map(c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('') + '</fills>' +
       '<borders count="4"><border><left/><right/><top/><bottom/><diagonal/></border>' +
       '<border><left style="thin"><color rgb="FFD0D5DB"/></left><right style="thin"><color rgb="FFD0D5DB"/></right><top style="thin"><color rgb="FFD0D5DB"/></top><bottom style="thin"><color rgb="FFD0D5DB"/></bottom><diagonal/></border>' +
       '<border><left style="thin"><color rgb="FFD0D5DB"/></left><right style="thin"><color rgb="FFD0D5DB"/></right><top style="double"><color rgb="FF6D4CE5"/></top><bottom style="thin"><color rgb="FFD0D5DB"/></bottom><diagonal/></border>' +
       '<border><left style="medium"><color rgb="FF6D4CE5"/></left><right style="medium"><color rgb="FF6D4CE5"/></right><top style="medium"><color rgb="FF6D4CE5"/></top><bottom style="medium"><color rgb="FF6D4CE5"/></bottom><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      `<cellXfs count="${4 + 16 + 3 + 6 + 3 + 3}">${xfs}</cellXfs>` +
+      `<cellXfs count="${4 + 16 + 3 + 6 + 3 + 3 + 4}">${xfs}</cellXfs>` +
       '<cellStyles count="1"><cellStyle name="標準" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   }
 
@@ -1607,7 +1610,7 @@ a.chip.on{background:var(--grad);color:#fff}
 
   RM.buildReport = async id => {
     const m = await RM.getMatch(id), t = await RM.totals(id), cnt = await RM.counts(id);
-    const st = RM.xlStyle, FILL = { diff: 1, sonly: 2, ronly: 3 };  // 月ずれ・端数のみ・未受領は塗らない
+    const st = RM.xlStyle, FILL = { diff: 1, sonly: 2, ronly: 3, mz: 5, unrec: 5 };  // 月ずれ・未受領は灰色。端数のみ・一致は塗らない
     const H = s => ({ v: s, s: st(0, 0, 1) }), B = s => ({ v: s, s: st(0, 0, 2) }), P = v => ({ v, s: st(0, 0, 4) });
     const C = (v, fill = 0, fmt = 0) => ({ v, s: st(fill, fmt, 0) });
     const sheets = [];
