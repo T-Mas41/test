@@ -1804,16 +1804,18 @@ ${head('照合一覧', `全 ${all.length}件 ・ 未確認の差異 ${unc}件(${
     <label class="chk"><input type="checkbox" name="unchecked" value="1"${f.unchecked ? ' checked' : ''}> 未確認の差異があるものだけ</label>
     <button class="btn" type="submit">絞り込み</button>
   </form>
+  <div class="row"><button type="button" class="btn btn-danger" data-act="delete-selected" disabled>選択した照合を削除(<span class="js-selcnt">0</span>件)</button>
+    <span class="sub">左端のチェックで削除する照合を選びます(見出しのチェックで表示中の照合をすべて選択)</span></div>
   <div class="tblwrap"><table class="tbl">
-    <thead><tr><th>販売先</th><th>期間(取引日付)</th><th>照合日時</th><th>合計判定</th><th class="n">合計差異(金額)</th><th class="n">差異明細</th><th class="n">未確認</th><th>操作</th></tr></thead>
+    <thead><tr><th style="width:36px"><input type="checkbox" class="js-selall" aria-label="表示中の照合をすべて選択"${rows.length ? '' : ' disabled'}></th><th>販売先</th><th>期間(取引日付)</th><th>照合日時</th><th>合計判定</th><th class="n">合計差異(金額)</th><th class="n">差異明細</th><th class="n">未確認</th><th>操作</th></tr></thead>
     <tbody>${rows.map(r => `<tr>
-      <td>${h(r.cust)} ${h(r.cust_name || '')}</td><td>${fmtDate(r.date_from)}〜${fmtDate(r.date_to)}</td><td>${dt(r.matched_at)}</td>
+      <td><input type="checkbox" class="js-sel" value="${r.id}" aria-label="選択"></td><td>${h(r.cust)} ${h(r.cust_name || '')}</td><td>${fmtDate(r.date_from)}〜${fmtDate(r.date_to)}</td><td>${dt(r.matched_at)}</td>
       <td>${judgeBadge(r)}</td>
       <td class="n">${h(signed(fAmt, r.total_diff_amt || 0))}</td><td class="n">${r.slip_diff_rows || 0}</td><td class="n">${r.unchecked_rows || 0}</td>
       <td><div class="row" style="gap:6px"><a href="#/match/${r.id}" class="btn btn-s">開く</a>
         <button type="button" class="btn btn-s" data-act="report" data-id="${r.id}">Excel出力</button>
         <button type="button" class="btn btn-s btn-danger" data-act="delete-match" data-id="${r.id}">削除</button></div></td></tr>`).join('') ||
-      '<tr><td colspan="8" class="zero">照合はまだありません。「新規照合」から始めてください。</td></tr>'}</tbody>
+      '<tr><td colspan="9" class="zero">照合はまだありません。「新規照合」から始めてください。</td></tr>'}</tbody>
   </table></div>
 </section>` };
   }
@@ -2385,6 +2387,16 @@ ${head('バックアップ・復元', 'データはこのPCのブラウザ内に
       flash = { msg: `出荷先マスタ ${n.toLocaleString()}件をすべて削除しました。` };
       render();
     },
+    'delete-selected': async () => {
+      const ids = [...document.querySelectorAll('.js-sel:checked')].map(c => +c.value);
+      if (!ids.length) return;
+      if (!confirm(`選択した照合 ${ids.length}件を削除します(明細・確認済み・コメントも削除され、元に戻せません)。よろしいですか?`)) return;
+      busy(true, '照合を削除しています…');
+      for (const id of ids) await RM.deleteMatch(id);
+      busy(false);
+      flash = { msg: `照合を${ids.length}件削除しました。` };
+      render();
+    },
     'delete-match': async el => { if (confirm('この照合を削除します。よろしいですか?')) { await RM.deleteMatch(+el.dataset.id); flash = { msg: '照合を削除しました。' }; render(); } },
     'review-cancel': async () => { const p = draft && draft.parent_id; draft = null; go(p ? '/match/' + p : '/matches', { msg: '取込を中止しました。' }); },
     'review-confirm': async () => {
@@ -2442,6 +2454,14 @@ ${head('バックアップ・復元', 'データはこのPCのブラウザ内に
       const t = e.target;
       if (t.matches('.js-check') || t.matches('.js-comment')) { const tr = t.closest('tr.js-conf'); if (tr) saveRow(tr); }
       if (t.matches('.js-autosubmit')) t.form.requestSubmit();
+      if (t.matches('.js-selall')) document.querySelectorAll('.js-sel').forEach(c => { c.checked = t.checked; });
+      if (t.matches('.js-sel, .js-selall')) {
+        const all = [...document.querySelectorAll('.js-sel')], n = all.filter(c => c.checked).length;
+        const sa = document.querySelector('.js-selall');
+        if (sa) { sa.checked = n > 0 && n === all.length; sa.indeterminate = n > 0 && n < all.length; }
+        const btn = document.querySelector('[data-act=delete-selected]');
+        if (btn) { btn.disabled = !n; btn.querySelector('.js-selcnt').textContent = n; }
+      }
       if (t.matches('select[name=file_type]')) syncFileType();
       if (t.matches('select[name^="role_"]')) syncRoles(t);
       if (t.matches('.drop input[type=file]')) setDropState(t);
