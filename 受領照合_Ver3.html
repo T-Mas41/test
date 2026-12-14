@@ -982,6 +982,10 @@ a.chip.on{background:var(--grad);color:#fff}
     for (const x of parsed.shops) await RM.db.put('shops', x);
     await RM.db.put('kv', { k: 'shops_meta', file: fileName, at: now(), count: parsed.shops.length });
   };
+  RM.clearShops = async () => {
+    await RM.db.clear('shops');
+    await RM.db.del('kv', 'shops_meta');
+  };
   RM.buildShopsXlsx = async () => {
     const st = RM.xlStyle, H = v => ({ v, s: st(0, 0, 1) }), C = v => ({ v, s: st(0, 0, 0) });
     const rows = [['店舗コード', '店舗名称', '相手先店番'].map(H)];
@@ -2059,7 +2063,8 @@ ${head(`受領レイアウト編集:${h(l.name)}${l.is_standard ? ' <span class=
     rows = rows.slice((page - 1) * PAGE_ROWS, page * PAGE_ROWS);
     return { nav: 'shops', title: '出荷先マスタ', html: `
 ${head('出荷先マスタ', '店舗コード(出荷先コード)を相手先店番に変換するためのマスタです。アプリ上の店番は相手先店番を使います。',
-  `<button type="button" class="btn" data-act="shops-export"${all.length ? '' : ' disabled'}>現在の登録内容をExcelに出力</button>`)}
+  `<button type="button" class="btn" data-act="shops-export"${all.length ? '' : ' disabled'}>現在の登録内容をExcelに出力</button>` +
+  `<button type="button" class="btn btn-danger" data-act="shops-clear"${all.length ? '' : ' disabled'}>すべて削除</button>`)}
 <div class="cards">
   <div class="card stat"><div class="k">登録件数</div><div class="v">${fAmt(all.length)}<span class="sub"> 件</span></div><div class="d">店舗コード単位</div></div>
   <div class="card stat"><div class="k">相手先店番が未設定</div><div class="v ${noTen ? 'warnv' : ''}">${fAmt(noTen)}<span class="sub"> 件</span></div><div class="d">これらの店舗は「[未変換]店舗コード」で照合</div></div>
@@ -2261,6 +2266,13 @@ ${head('バックアップ・復元', 'データはこのPCのブラウザ内に
       const ok = await saveFile(`出荷先マスタ_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.xlsx`, 'xlsx', async () => { busy(true, 'Excelを作成しています…'); return RM.buildShopsXlsx(); });
       busy(false);
       if (ok) { flash = { msg: '出荷先マスタをExcelに出力しました。' }; render(); }
+    },
+    'shops-clear': async () => {
+      const n = (await RM.db.all('shops')).length;
+      if (!confirm(`出荷先マスタ ${n.toLocaleString()}件をすべて削除します。元に戻せません(必要なら先に「Excelに出力」で保存してください)。よろしいですか?`)) return;
+      await RM.clearShops();
+      flash = { msg: `出荷先マスタ ${n.toLocaleString()}件をすべて削除しました。` };
+      render();
     },
     'delete-match': async el => { if (confirm('この照合を削除します。よろしいですか?')) { await RM.deleteMatch(+el.dataset.id); flash = { msg: '照合を削除しました。' }; render(); } },
     'review-cancel': async () => { const p = draft && draft.parent_id; draft = null; go(p ? '/match/' + p : '/matches', { msg: '取込を中止しました。' }); },
