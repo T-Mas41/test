@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- 外部への通信・外部ファイルの読込をすべて禁止(このファイルの中だけで動作) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-rm3a7f2c9e14b'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>受領照合 Ver3</title>
 <style>
@@ -230,7 +230,7 @@ a.chip.on{background:var(--grad);color:#fff}
 </div>
 <div id="busy" class="busy" hidden><div class="busy-box"><div class="spinner" aria-hidden="true"></div><div id="busy-text">処理しています…</div></div></div>
 <noscript><p>JavaScript を有効にしてください。</p></noscript>
-<script>
+<script nonce="rm3a7f2c9e14b">
 /* 列見出し定義(サンプルファイルから抽出。業務データは含まない) */
 (function (RM) {
   RM.SALES_HEADERS = ["RPT用CLIENTID", "伝票管理番号", "行番号", "ロット明細行番号", "部門コード", "部門略称", "販売先コード", "販売先略称", "商品コード", "商品略称", "メーカーコード", "メーカー名称", "販売先商品識別ｺｰﾄﾞ", "JANコード", "属性ｺｰﾄﾞA02(ブランド/銘柄)", "ブランド/銘柄略称", "識別子", "売上伝票番号(連番)", "売上伝票番号(枝番)", "識別子(売成約)", "売成約番号", "識別子(受注)", "受注SEQNO", "出荷日付", "売上伝票日付", "仮単価区分", "仮単価区分名称", "単価計算区分", "単価計算区分名称", "単位数量", "荷姿管理単位名称", "重量(kg)", "売上数量", "販売単位名称", "相手先注文番号", "販売単価", "売上金額(即引前)", "即引リベート金額(売上)", "社員コード", "社員氏名", "諸掛金額", "ロット管理番号", "連携用ロット№", "ロット払出数量", "ロット払出重量", "取引区分コード", "取引区分名称", "伝票種別", "伝票名称", "商品識別コード", "ｻﾝﾌﾟﾙ出荷区分", "ｻﾝﾌﾟﾙ出荷区分名称", "収益区分", "収益区分名称", "入数(荷姿)", "荷姿管理単位名称", "ロット単価", "即引後売上金額", "評価単価", "粗利①(額)", "粗利率", "売上利益", "売上利益率", "倉庫コード", "倉庫名称", "売上伝票状態区分", "売上伝票状態区分名称", "受注時仮単価区分", "受注時仮単価区分名称", "個体識別番号", "牛ロット番号", "オンライン区分", "オンライン区分名称", "定貫区分", "定貫区分名称", "出荷指示単位数量", "出荷指示数", "出荷指示重量", "出荷先コード", "出荷先略称", "店舗コード", "店舗略称", "発注元コード", "発注元略称", "合わせ数名称", "諸掛金額", "諸掛金額", "諸掛金額", "諸掛金額", "諸掛金額", "属性ｺｰﾄﾞC01(採捕方法)", "属性ｺｰﾄﾞC01(採捕方法)名称", "属性ｺｰﾄﾞC02(水域名)", "属性ｺｰﾄﾞC02(水域名)名称", "属性ｺｰﾄﾞC03(水揚港)", "属性ｺｰﾄﾞC03(水揚港)名称", "属性ｺｰﾄﾞC04(加工地/ﾊﾟｯｶｰ/船名)", "属性ｺｰﾄﾞC04(加工地/ﾊﾟｯｶｰ/船名)名称", "属性ｺｰﾄﾞC05(包装形態)", "属性ｺｰﾄﾞC05(包装形態)名称", "大分類コード", "大分類略称", "中分類コード", "中分類略称", "小分類コード", "小分類略称", "細分類コード", "細分類略称", "標準品名コード", "標準品名略称", "属性ｺｰﾄﾞA01(国産/輸入(詳細))", "国産/輸入(詳細)略称", "属性ｺｰﾄﾞA01代替区分(国産/輸入(詳細))", "ｺｰﾄﾞA01代替区分(国産/輸入(詳細)))名称", "属性ｺｰﾄﾞA02代替区分(ブランド/銘柄)", "属性ｺｰﾄﾞA02代替区分(ブランド/銘柄)名称", "属性ｺｰﾄﾞA03(態様)", "態様略称", "属性ｺｰﾄﾞA04(形状)", "形状略称", "属性ｺｰﾄﾞA05(部位)", "部位略称", "属性ｺｰﾄﾞA06(加工方法)", "加工方法略称", "属性ｺｰﾄﾞA07(等級(飼養)", "等級(飼養)略称", "属性ｺｰﾄﾞA08(規格/サイズ)", "規格/サイズ略称", "属性ｺｰﾄﾞB01(企画)", "企画略称", "ITFコード", "規格品区分", "規格品区分略称", "品目コード", "(所属)企業コード", "取引先略称", "取引日付", "在庫評価計算区分ｺｰﾄﾞ", "社内売買部門コード", "在庫評価計算方法", "在庫評価計算方法名称", "最新粗利用原価", "本体金額", "最新粗利額", "最新粗利率", "部門コード", "部門略称", "社員コード", "社員氏名", "開始出荷日", "終了出荷日", "開始売上伝票日付", "終了売上伝票日付", "販売先コード", "販売先略称", "倉庫コード", "倉庫名称", "メーカーコード", "メーカー名称", "属性ｺｰﾄﾞA02(ブランド/銘柄)", "ブランド/銘柄略称", "商品識別コード", "JANコード", "商品コード", "商品略称", "伝票種別", "取引区分名称", "開始・取引区分コード", "開始・取引区分名称", "終了・取引区分コード", "終了・取引区分名称", "担当業務コード", "担当業務コ名称", "定特区分", "定特区分名称", "仮単価区分", "仮単価区分名称", "売成約番号(連番)", "ロット別出力", "ロット別出力名称", "個体識別番号管理区分", "個体識別番号管理区分名称", "関連直送売上出力区分", "関連直送売上出力区分名称", "売上伝票№状態", "売上伝票№状態名称", "タイムスタンプ(時間)", "タイムスタンプ(日付)"];
@@ -353,7 +353,7 @@ a.chip.on{background:var(--grad);color:#fff}
   }
 
   function serialToYmd(n) {
-    const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000);
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n + 1e-6) * 86400000);  // 時刻部分は切り捨て(12:00以降も同じ日)
     return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0');
   }
 
@@ -757,9 +757,11 @@ a.chip.on{background:var(--grad);color:#fff}
   }
   const fmtDate = iso => (iso ? iso.replace(/-/g, '/') : '');
 
-  const fAmt = n => (n === null || n === undefined ? '' : n.toLocaleString('en-US'));
-  const fQty = m => (m === null || m === undefined ? '' : (m / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }));
-  const fWt = m => (m === null || m === undefined ? '' : (m / 1000).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }));
+  // 表示用の数値書式。数値でない値(細工したバックアップなど)は空欄にする(文字列をそのまま返さない)
+  const finite = v => (v === null || v === undefined || v === '' || typeof v === 'boolean' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
+  const fAmt = n => { const x = finite(n); return x === null ? '' : x.toLocaleString('en-US'); };
+  const fQty = m => { const x = finite(m); return x === null ? '' : (x / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }); };
+  const fWt = m => { const x = finite(m); return x === null ? '' : (x / 1000).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); };
   const signed = (fn, n) => (n > 0 ? '+' : '') + fn(n);
 
   Object.assign(RM, { text, code, isBlank, number, toAmount, toMilli, date, fmtDate, fAmt, fQty, fWt, signed });
@@ -797,6 +799,29 @@ a.chip.on{background:var(--grad);color:#fff}
     all(store) { return req(this.tx(store, 'readonly').getAll()); }
     put(store, value) { return req(this.tx(store, 'readwrite').put(value)); }
     del(store, key) { return req(this.tx(store, 'readwrite').delete(key)); }
+    // 読み取り → 変更 → 書込みを1つのトランザクションで行う(同時に保存しても上書きで消えない)
+    update(store, key, fn) {
+      return new Promise((ok, ng) => {
+        const t = this.db.transaction(store, 'readwrite'), os = t.objectStore(store);
+        let out;
+        const g = os.get(key);
+        g.onsuccess = () => { try { out = fn(g.result); os.put(out); } catch (e) { try { t.abort(); } catch (_) { /* noop */ } ng(e); } };
+        t.oncomplete = () => ok(out);
+        t.onabort = () => ng(t.error || new Error('保存を取り消しました'));
+      });
+    }
+    // 全ストアの入替えを1つのトランザクションで行う。途中で失敗したら全体を取り消し、元のデータを残す
+    replaceAll(stores) {
+      return new Promise((ok, ng) => {
+        const names = Object.keys(stores), t = this.db.transaction(names, 'readwrite');
+        let err = null;
+        try {
+          for (const n of names) { const os = t.objectStore(n); os.clear(); for (const v of stores[n]) os.put(v); }
+        } catch (e) { err = e; try { t.abort(); } catch (_) { /* noop */ } }
+        t.oncomplete = () => ok();
+        t.onabort = () => ng(err || t.error || new Error('復元を取り消しました'));
+      });
+    }
     clear(store) { return req(this.tx(store, 'readwrite').clear()); }
     async estimate() { try { return await navigator.storage.estimate(); } catch (_) { return null; } }
   }
@@ -816,6 +841,17 @@ a.chip.on{background:var(--grad);color:#fff}
       return value[o.keyPath];
     }
     async del(store, key) { this.m[store].delete(key); }
+    async update(store, key, fn) { const v = fn(await this.get(store, key)); await this.put(store, v); return v; }
+    async replaceAll(stores) {
+      const nm = {}, ns = {};
+      for (const [n, arr] of Object.entries(stores)) {
+        const o = STORES[n], m = new Map();
+        let seq = 0;
+        for (const v0 of arr) { const v = this.clone(v0); if (v[o.keyPath] === undefined) throw new Error('キーがありません'); m.set(v[o.keyPath], v); if (o.autoIncrement) seq = Math.max(seq, v[o.keyPath]); }
+        nm[n] = m; ns[n] = seq;
+      }
+      Object.assign(this.m, nm); Object.assign(this.seq, ns);
+    }
     async clear(store) { this.m[store].clear(); }
     async estimate() { return null; }
   }
@@ -1447,10 +1483,8 @@ a.chip.on{background:var(--grad);color:#fff}
   RM.setConfirmation = async (id, view, keyStr, checked, comment) => {
     if (!RM.VIEWS[view]) throw new Error('切り口が不正です');
     RM.keyFilter(view, keyStr);
-    const rec = (await RM.db.get('confs', id)) || { id, items: {} };
     const ts = now();
-    rec.items[view + '|' + keyStr] = { checked: !!checked, comment: String(comment).slice(0, 1000), updated_at: ts };
-    await RM.db.put('confs', rec);
+    await RM.db.update('confs', id, rec => { rec = rec || { id, items: {} }; rec.items[view + '|' + keyStr] = { checked: !!checked, comment: String(comment).slice(0, 1000), updated_at: ts }; return rec; });
     if (view === 'slip') await RM.refreshSummary(id);
     return ts;
   };
@@ -1493,10 +1527,8 @@ a.chip.on{background:var(--grad);color:#fff}
   };
   RM.setLineConfirmation = async (id, lk, checked, comment) => {
     if (!/^[SR]\|/.test(String(lk))) throw new Error('明細のキーが不正です');
-    const rec = (await RM.db.get('confs', id)) || { id, items: {} };
     const ts = now();
-    rec.items[lk] = { checked: !!checked, comment: String(comment).slice(0, 1000), updated_at: ts };
-    await RM.db.put('confs', rec);
+    await RM.db.update('confs', id, rec => { rec = rec || { id, items: {} }; rec.items[lk] = { checked: !!checked, comment: String(comment).slice(0, 1000), updated_at: ts }; return rec; });
     await RM.refreshSummary(id);
     return ts;
   };
@@ -1657,26 +1689,117 @@ a.chip.on{background:var(--grad);color:#fff}
     for (const s of RM.STORE_NAMES) data.stores[s] = await RM.db.all(s);
     return new Blob([JSON.stringify(data)], { type: 'application/json' });
   };
+  // ---------------------------------------------------------------- 復元前の検証
+  // 画面・照合で使う項目の型をすべて確かめる。1件でも不正なら、データベースには一切触れずに中止する
+  const T = {
+    str: [v => typeof v === 'string', '文字列'], bool: [v => typeof v === 'boolean', 'true/false'],
+    num: [v => typeof v === 'number' && Number.isFinite(v), '数値'], int: [v => Number.isInteger(v), '整数'],
+    id: [v => Number.isInteger(v) && v > 0, '1以上の整数'], iso: [v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v), '日付(YYYY-MM-DD)'],
+    numnull: [v => v === null || (typeof v === 'number' && Number.isFinite(v)), '数値または空'],
+    arr: [Array.isArray, '配列'], obj: [v => v !== null && typeof v === 'object' && !Array.isArray(v), 'オブジェクト'],
+    role: [v => v === '' || !!RM.ROLE_LABEL[v], '役割'], dfmt: [v => Object.prototype.hasOwnProperty.call(RM.DATE_FORMATS, v), '日付書式'],
+    ftype: [v => v === 'excel' || v === 'csv', 'excel/csv'], judge: [v => !!RM.JUDGE[v], '判定'],
+  };
+  const STORE_LABEL = { kv: '設定', layouts: '受領レイアウト', assignments: '得意先割当', matches: '照合', lines: '照合の明細', confs: '確認状況', shops: '出荷先マスタ' };
+  function check(rec, spec, where) {
+    if (!T.obj[0](rec)) throw new ReadError(`${where}がオブジェクトではありません`);
+    for (const [k, t0] of Object.entries(spec)) {
+      const opt = t0.endsWith('?'), t = opt ? t0.slice(0, -1) : t0, v = rec[k];
+      if (opt && (v === undefined || v === null)) continue;
+      if (!T[t][0](v)) throw new ReadError(`${where}の「${k}」が${T[t][1]}ではありません`);
+    }
+  }
+  const LINE_SPEC = { row_no: 'int', tdate: 'iso', amt: 'num', qty: 'num', wt: 'num', store: 'str?', store_code: 'str?', store_conv: 'str?', store_name: 'str?',
+    order_no: 'str?', partner_code: 'str?', name: 'str?', slip_no: 'str?', sales_date: 'str?', own_code: 'str?', own_name: 'str?', unit_price: 'str?',
+    conv_status: 'str?', conv_note: 'str?', judge: 'str?', basis: 'str?', basis_no: 'int?', mkey: 'str?', lk: 'str?' };
+  const EX_SPEC = { row_no: 'int', reason: 'str', tdate: 'str', order_no: 'str', store: 'str', partner_code: 'str', name: 'str', qty: 'num', wt: 'num', amt: 'numnull' };
+  const TOT_SPEC = { rows: 'int', amt: 'num', qty: 'num', wt: 'num', bad: 'int' };
+  function validateBackup(data) {
+    if (!T.obj[0](data) || data.app !== 'receipt-matcher' || !T.obj[0](data.stores)) throw new ReadError('受領照合のバックアップファイルではありません。');
+    const out = {};
+    for (const s of RM.STORE_NAMES) {
+      const arr = data.stores[s];
+      if (arr === undefined || arr === null) { if (s === 'shops') continue; out[s] = []; continue; }
+      const L = STORE_LABEL[s];
+      if (!Array.isArray(arr)) throw new ReadError(`${L}のデータが配列ではありません`);
+      const keys = new Set();
+      out[s] = arr.filter(v => !(s === 'kv' && v && v.k === 'ledger'));
+      out[s].forEach((v, i) => {
+        const w = `${L}の${i + 1}件目`;
+        if (s === 'kv') {
+          check(v, { k: 'str' }, w);
+          if (v.k === 'last_backup') check(v, { at: 'str' }, w);
+          if (v.k === 'shops_meta') check(v, { file: 'str', at: 'str', count: 'int' }, w);
+        } else if (s === 'layouts') {
+          check(v, { id: 'id', name: 'str', is_standard: 'bool', store_conv: 'bool?', file_type: 'ftype', encoding: 'str', delimiter: 'str', sheet_name: 'str?',
+            header_row: 'id', data_start_row: 'id', updated_at: 'str?', sample_file: 'str?', sample_rows: 'arr?', columns: 'arr' }, w);
+          v.columns.forEach((c, j) => check(c, { col_no: 'id', header: 'str', role: 'role', date_format: 'dfmt?' }, `${w}の列${j + 1}`));
+          (v.sample_rows || []).forEach((r, j) => { if (!Array.isArray(r) || !r.every(x => typeof x === 'string')) throw new ReadError(`${w}のサンプル${j + 1}行目が正しくありません`); });
+        } else if (s === 'assignments') {
+          check(v, { cust: 'str', cust_name: 'str?', layout_id: 'id' }, w);
+        } else if (s === 'matches') {
+          check(v, { id: 'id', cust: 'str', cust_name: 'str?', date_from: 'iso', date_to: 'iso', sales_file: 'str?', receipt_file: 'str?', layout_name: 'str?',
+            created_at: 'str?', matched_at: 'str?', status: 'str', total_judge: 'judge?', total_diff_amt: 'num?', slip_diff_rows: 'int?', unchecked_rows: 'int?',
+            depts: 'arr?', errors: 'arr?', stats: 'obj?' }, w);
+          (v.depts || []).forEach((d, j) => check(d, { code: 'str', name: 'str', rows: 'int' }, `${w}の部署${j + 1}`));
+          (v.errors || []).forEach((e, j) => check(e, { file: 'str', row: 'int', msg: 'str' }, `${w}のエラー${j + 1}`));
+          const ft = v.stats && v.stats.file_totals;
+          if (ft) { check(ft.sales, TOT_SPEC, `${w}の売上合計`); check(ft.receipt, TOT_SPEC, `${w}の受領合計`); }
+        } else if (s === 'lines') {
+          check(v, { id: 'id', sales: 'arr', receipt: 'arr', excluded: 'obj?' }, w);
+          v.sales.forEach((x, j) => check(x, LINE_SPEC, `${w}の売上明細${j + 1}行目`));
+          v.receipt.forEach((x, j) => check(x, LINE_SPEC, `${w}の受領明細${j + 1}行目`));
+          if (v.excluded) {
+            check(v.excluded, { sales: 'arr', receipt: 'arr' }, `${w}の除外明細`);
+            v.excluded.sales.forEach((x, j) => check(x, EX_SPEC, `${w}の売上の除外明細${j + 1}行目`));
+            v.excluded.receipt.forEach((x, j) => check(x, EX_SPEC, `${w}の受領の除外明細${j + 1}行目`));
+          }
+        } else if (s === 'confs') {
+          check(v, { id: 'id', items: 'obj' }, w);
+          for (const [k, c] of Object.entries(v.items)) check(c, { checked: 'bool', comment: 'str', updated_at: 'str?' }, `${w}の確認状況「${k.slice(0, 20)}」`);
+        } else if (s === 'shops') {
+          check(v, { code: 'str', code_raw: 'str?', name: 'str?', tenban: 'str?' }, w);
+        }
+        const kp = { kv: 'k', layouts: 'id', assignments: 'cust', matches: 'id', lines: 'id', confs: 'id', shops: 'code' }[s];
+        if (keys.has(v[kp])) throw new ReadError(`${w}のキー「${String(v[kp]).slice(0, 20)}」が重複しています`);
+        keys.add(v[kp]);
+      });
+    }
+    return out;
+  }
+  RM.validateBackup = validateBackup;
   RM.importBackup = async textData => {
     let data;
-    try { data = JSON.parse(textData); } catch (e) { throw new ReadError('バックアップファイルを読めません。'); }
-    if (!data || data.app !== 'receipt-matcher' || !data.stores) throw new ReadError('受領照合のバックアップファイルではありません。');
-    for (const s of RM.STORE_NAMES) {
-      if (s === 'shops' && !data.stores[s]) continue;
-      await RM.db.clear(s);
-      for (const v of data.stores[s] || []) if (!(s === 'kv' && v.k === 'ledger')) await RM.db.put(s, v);
+    try { data = JSON.parse(textData); } catch (e) { throw new ReadError('バックアップファイルを読めません(JSON形式ではありません)。現在のデータは変更していません。'); }
+    let stores;
+    try { stores = validateBackup(data); } catch (e) {
+      throw new ReadError('バックアップの内容が正しくないため復元できませんでした:' + (e instanceof ReadError ? e.message : '内容を確認できません') + '。現在のデータは変更していません。');
+    }
+    try { await RM.db.replaceAll(stores); } catch (e) {
+      throw new ReadError('復元できませんでした(ブラウザへの書込みに失敗しました)。現在のデータは変更していません。');
     }
     RM._cache = null;
-    return data.exported_at;
+    return typeof data.exported_at === 'string' ? data.exported_at : '';
   };
+
+  // ---------------------------------------------------------------- 書込みの順番待ち
+  // 書込みを伴う処理は1つずつ順番に実行する(同時に走って後の保存が先の保存を上書きしないように)
+  let chain = Promise.resolve();
+  RM.serial = fn => { const run = chain.then(() => fn()); chain = run.catch(() => {}); return run; };
+  for (const k of ['confirm', 'deleteMatch', 'setConfirmation', 'setLineConfirmation', 'replaceShops', 'clearShops', 'importBackup']) {
+    const fn = RM[k];
+    RM[k] = (...a) => RM.serial(() => fn(...a));
+  }
 })(globalThis.RM = globalThis.RM || {});
 
 /* 画面(A案デザイン)。ハッシュ(#/...)で画面を切り替える1ページ構成。 */
 (function (RM) {
   'use strict';
-  const { fAmt, fQty, fWt, signed, fmtDate, code } = RM;
+  const { fAmt, fQty, fWt, signed, code } = RM;
+  const fmtDate = v => h(RM.fmtDate(typeof v === 'string' ? v : ''));  // 画面用(エスケープ済み)。Excel出力は RM.fmtDate を使う
+  const num = v => fAmt(v) || '0';  // 件数などの数値表示
   const $ = s => document.querySelector(s);
-  const h = v => String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function h(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   const PAGE_ROWS = 500;
   let flash = null;   // {msg|err}
   let draft = null;   // 取込済み・未確定の照合
@@ -1762,7 +1885,7 @@ a.chip.on{background:var(--grad);color:#fff}
   // ---------------------------------------------------------------- ホーム(ダッシュボード)
   async function pageHome() {
     const ms = await RM.listMatches(), lays = await RM.layouts(), asg = await RM.assignments(), shopsN = (await RM.db.all('shops')).length;
-    const unc = ms.reduce((t, m) => t + (m.unchecked_rows || 0), 0), uncM = ms.filter(m => m.unchecked_rows > 0).length;
+    const unc = ms.reduce((t, m) => t + (Number(m.unchecked_rows) || 0), 0), uncM = ms.filter(m => m.unchecked_rows > 0).length;
     const steps = [
       { name: '照合の実行', text: '売上データと受領データを取り込み、①日別 → ②伝票番号 → ③日別-店別 → ④日別-相手先商品別 → ⑤日別-店別-相手先商品別 → ⑥日別-店別-伝票番号別 の順に照合します。店舗コードは出荷先マスタで相手先店番に変換します。', href: '#/new', btn: '新規照合へ' },
       { name: '差異の確認', text: '照合結果の「差異明細」で不一致の明細を確認し、確認済み・コメントを記録します。Excelレポートを出力します。', href: '#/matches', btn: '照合一覧へ' },
@@ -1781,8 +1904,8 @@ ${head('作業ダッシュボード', '売上データと受領データの照�
       <a class="btn btn-s" href="${x.href}">${x.btn}</a></li>`).join('')}</ol></div>
   <div class="card wide2"><div class="row"><h2>最近の照合</h2><div class="right"><a href="#/matches" class="btn btn-s">すべて見る</a></div></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>販売先</th><th>期間</th><th class="n">差異(金額)</th><th class="n">未確認</th><th>判定</th></tr></thead>
-    <tbody>${recent.map(m => `<tr><td><a href="#/match/${m.id}">${h(m.cust)} ${h(m.cust_name || '')}</a></td><td>${fmtDate(m.date_from).slice(5)}〜${fmtDate(m.date_to).slice(5)}</td>
-      <td class="n">${h(signed(fAmt, m.total_diff_amt || 0))}</td><td class="n">${m.unchecked_rows || 0}</td><td>${judgeBadge(m)}</td></tr>`).join('') ||
+    <tbody>${recent.map(m => `<tr><td><a href="#/match/${+m.id}">${h(m.cust)} ${h(m.cust_name || '')}</a></td><td>${fmtDate(m.date_from).slice(5)}〜${fmtDate(m.date_to).slice(5)}</td>
+      <td class="n">${h(signed(fAmt, m.total_diff_amt || 0))}</td><td class="n">${num(m.unchecked_rows)}</td><td>${judgeBadge(m)}</td></tr>`).join('') ||
       '<tr><td colspan="5" class="zero">照合はまだありません。</td></tr>'}</tbody></table></div></div>
 </div>` };
   }
@@ -1792,7 +1915,7 @@ ${head('作業ダッシュボード', '売上データと受領データの照�
     const f = { cust: q.get('cust') || '', dateFrom: '', dateTo: '', unchecked: q.get('unchecked') === '1' };
     try { if (q.get('from')) f.dateFrom = RM.date(q.get('from')); if (q.get('to')) f.dateTo = RM.date(q.get('to')); } catch (_) { /* 無効な日付は無視 */ }
     const rows = await RM.listMatches(f), all = await RM.listMatches();
-    const unc = all.reduce((t, m) => t + (m.unchecked_rows || 0), 0), uncM = all.filter(m => m.unchecked_rows > 0).length;
+    const unc = all.reduce((t, m) => t + (Number(m.unchecked_rows) || 0), 0), uncM = all.filter(m => m.unchecked_rows > 0).length;
     const custs = await customers();
     return { nav: 'matches', title: '照合一覧', html: `
 ${head('照合一覧', `全 ${all.length}件 ・ 未確認の差異 ${unc}件(${uncM}照合)`, '<a href="#/new" class="btn btn-p">+ 新規照合</a>')}
@@ -1809,12 +1932,12 @@ ${head('照合一覧', `全 ${all.length}件 ・ 未確認の差異 ${unc}件(${
   <div class="tblwrap"><table class="tbl">
     <thead><tr><th style="width:36px"><input type="checkbox" class="js-selall" aria-label="表示中の照合をすべて選択"${rows.length ? '' : ' disabled'}></th><th>販売先</th><th>期間(取引日付)</th><th>照合日時</th><th>合計判定</th><th class="n">合計差異(金額)</th><th class="n">差異明細</th><th class="n">未確認</th><th>操作</th></tr></thead>
     <tbody>${rows.map(r => `<tr>
-      <td><input type="checkbox" class="js-sel" value="${r.id}" aria-label="選択"></td><td>${h(r.cust)} ${h(r.cust_name || '')}</td><td>${fmtDate(r.date_from)}〜${fmtDate(r.date_to)}</td><td>${dt(r.matched_at)}</td>
+      <td><input type="checkbox" class="js-sel" value="${+r.id}" aria-label="選択"></td><td>${h(r.cust)} ${h(r.cust_name || '')}</td><td>${fmtDate(r.date_from)}〜${fmtDate(r.date_to)}</td><td>${dt(r.matched_at)}</td>
       <td>${judgeBadge(r)}</td>
-      <td class="n">${h(signed(fAmt, r.total_diff_amt || 0))}</td><td class="n">${r.slip_diff_rows || 0}</td><td class="n">${r.unchecked_rows || 0}</td>
-      <td><div class="row" style="gap:6px"><a href="#/match/${r.id}" class="btn btn-s">開く</a>
-        <button type="button" class="btn btn-s" data-act="report" data-id="${r.id}">Excel出力</button>
-        <button type="button" class="btn btn-s btn-danger" data-act="delete-match" data-id="${r.id}">削除</button></div></td></tr>`).join('') ||
+      <td class="n">${h(signed(fAmt, r.total_diff_amt || 0))}</td><td class="n">${num(r.slip_diff_rows)}</td><td class="n">${num(r.unchecked_rows)}</td>
+      <td><div class="row" style="gap:6px"><a href="#/match/${+r.id}" class="btn btn-s">開く</a>
+        <button type="button" class="btn btn-s" data-act="report" data-id="${+r.id}">Excel出力</button>
+        <button type="button" class="btn btn-s btn-danger" data-act="delete-match" data-id="${+r.id}">削除</button></div></td></tr>`).join('') ||
       '<tr><td colspan="9" class="zero">照合はまだありません。「新規照合」から始めてください。</td></tr>'}</tbody>
   </table></div>
 </section>` };
@@ -1832,7 +1955,7 @@ ${head(parent ? '再取込・再照合' : '新規照合', '売上データと受
 <div class="msg msg-ok">照合は ①日別 → ②伝票番号 → ③日別-店別 → ④日別-相手先商品別 → ⑤日別-店別-相手先商品別 → ⑥日別-店別-伝票番号別 の順に行います。前の手順で一致した明細は次の手順の対象から外します(一致 = 売上と受領の金額合計の差が0)。<br>店舗コードは出荷先マスタ(登録 ${fAmt(shopsN)}件)で相手先店番に変換します(売上データは81列目「店舗コード」、受領データは店番変換を指定したレイアウト)。相手先商品は、売上データの「販売先商品識別ｺｰﾄﾞ」(13列目)と受領データの「相手先商品コード」で照合します。</div>
 ${shopsN ? '' : '<div class="msg msg-err">出荷先マスタが登録されていません。店番を変換できないため、③⑤⑥の店別の照合がほぼ一致しなくなります。先に<a href="#/shops">出荷先マスタ</a>をアップロードしてください。</div>'}
 <form data-form="new" style="display:flex;flex-direction:column;gap:18px;max-width:1100px">
-${parent ? `<input type="hidden" name="parent" value="${parent.id}">` : ''}
+${parent ? `<input type="hidden" name="parent" value="${+parent.id}">` : ''}
 <section class="card">
   <h2><span class="step">1</span>照合条件</h2>
   ${parent ? `<div class="filters"><div class="lbl">販売先(再取込元)<div class="fld" style="display:flex;align-items:center;min-width:220px">${h(parent.cust)} ${h(parent.cust_name || '')}</div></div></div>` : ''}
@@ -1850,7 +1973,7 @@ ${parent ? `<input type="hidden" name="parent" value="${parent.id}">` : ''}
   </div>
   <div class="sub">次の画面で、取込件数・エラー・店番の変換状況を確認してから照合を確定します。ファイルはこのPCの中だけで読み込まれます。</div>
 </section>
-<div class="row"><div class="right"><a href="${parent ? '#/match/' + parent.id : '#/'}" class="btn">キャンセル</a><button type="submit" class="btn btn-p">取り込んで確認</button></div></div>
+<div class="row"><div class="right"><a href="${parent ? '#/match/' + (+parent.id) : '#/'}" class="btn">キャンセル</a><button type="submit" class="btn btn-p">取り込んで確認</button></div></div>
 </form>` };
   }
 
@@ -1925,7 +2048,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
       const V = RM.VIEWS.day, ms = RM.measures('day');
       body = `
   <form class="bar" data-form="result-filter" data-base="${base}" data-view="${view}">
-    <label class="chk">日付 <select name="fdate" class="fld fld-s js-autosubmit"><option value="">すべて</option>${dateOpts.map(d => opt(d, fmtDate(d), d === fdate)).join('')}</select></label>
+    <label class="chk">日付 <select name="fdate" class="fld fld-s js-autosubmit"><option value="">すべて</option>${dateOpts.map(d => opt(d, RM.fmtDate(d), d === fdate)).join('')}</select></label>
     <span class="sep" aria-hidden="true"></span>
     <label class="chk"><input type="checkbox" name="only_diff" value="1" class="js-autosubmit"${onlyDiff ? ' checked' : ''}> 不一致のみ表示</label>
     <label class="chk"><input type="checkbox" name="only_unc" value="1" class="js-autosubmit"${onlyUnc ? ' checked' : ''}> 未確認のみ表示</label>
@@ -1974,8 +2097,8 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
   <div class="inner"><div class="tblscroll"><table class="tbl compact sticky lines">
     <thead><tr><th>区分</th><th class="n">ファイル行</th><th>除外理由</th><th>取引日付</th><th>相手先注文番号</th><th>店舗コード</th><th>相手先商品コード</th><th>商品名</th>
       <th class="gs n">売上<br>数量</th><th class="gs n">売上<br>重量</th><th class="gs n amt">売上<br>金額</th><th class="gr n">受領<br>数量</th><th class="gr n">受領<br>重量</th><th class="gr n amt">受領<br>金額</th></tr></thead>
-    <tbody>${ls.map(x => `<tr><td><span class="b ${x.side === '売上' ? 'b-s' : 'b-r'}">${x.side}</span></td><td class="n">${x.row_no}</td><td class="txt">${h(x.reason)}</td>
-      <td>${h(fmtDate(x.tdate))}</td><td>${h(x.order_no)}</td><td>${h(x.store)}</td><td>${h(x.partner_code)}</td><td class="txt">${h(x.name)}</td>${mc(x, '売上')}${mc(x, '受領')}</tr>`).join('') ||
+    <tbody>${ls.map(x => `<tr><td><span class="b ${x.side === '売上' ? 'b-s' : 'b-r'}">${x.side}</span></td><td class="n">${h(x.row_no)}</td><td class="txt">${h(x.reason)}</td>
+      <td>${fmtDate(x.tdate)}</td><td>${h(x.order_no)}</td><td>${h(x.store)}</td><td>${h(x.partner_code)}</td><td class="txt">${h(x.name)}</td>${mc(x, '売上')}${mc(x, '受領')}</tr>`).join('') ||
       '<tr><td colspan="14" class="zero" style="text-align:center;padding:24px">除外明細はありません(取り込んだデータ行はすべて照合の対象です)。</td></tr>'}</tbody></table></div>
     ${pager(page, pages, total, href)}
     <p class="note" style="margin-top:8px">差異明細・一致明細に含まれない行です(キー項目が空欄の行=空行・合計行など、日付や数値が読めない取込エラーの行、他の販売先の行)。照合の対象外のため、照合結果には含みません(Excelレポートのサマリで取込データとの合計チェックを確認できます)。</p></div>`;
@@ -2016,7 +2139,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     ${isDiff ? '' : `<label class="chk">照合基準 <select name="fbasis" class="fld fld-s js-autosubmit"><option value="">すべて</option>${RM.STEPS.map(x => opt(x.no, x.label, String(x.no) === fbasis)).join('')}</select></label>
     <label class="chk">照合キー <input type="search" name="fkey" value="${h(fkey)}" class="cin" style="width:200px" placeholder="例 2026/12/01 / 104"></label>`}
     <label class="chk">区分 <select name="fside" class="fld fld-s js-autosubmit"><option value="">すべて</option>${opt('売上', '売上', fside === '売上')}${opt('受領', '受領', fside === '受領')}</select></label>
-    <label class="chk">日付 <select name="fdate" class="fld fld-s js-autosubmit"><option value="">すべて</option>${dateOpts.map(d => opt(d, fmtDate(d), d === fdate)).join('')}</select></label>
+    <label class="chk">日付 <select name="fdate" class="fld fld-s js-autosubmit"><option value="">すべて</option>${dateOpts.map(d => opt(d, RM.fmtDate(d), d === fdate)).join('')}</select></label>
     <label class="chk">店番 <select name="fstore" class="fld fld-s js-autosubmit" style="max-width:200px"><option value="">すべて</option>${storeOpts.map(([c, n]) => opt(c, `${c} ${n}`.trim(), c === fstore)).join('')}</select></label>
     <label class="chk">相手先注文番号 <input type="search" name="forder" value="${h(forder)}" class="cin" style="width:130px" placeholder="一部でも可"></label>
     <span class="sep" aria-hidden="true"></span>
@@ -2032,10 +2155,10 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     <tbody>${ls.map(x => `<tr class="${isDiff ? (x.side === '売上' ? 'r-s' : 'r-r') + ' js-conf' : ''}" data-id="${id}" data-lk="${h(x.lk)}">
       <td>${sideBadge(x)}</td><td>${fmtDate(x.tdate)}</td><td>${h(x.order_no)}</td>${storeCell(x)}<td class="txt">${h(x.store_name)}</td><td>${h(x.partner_code)}</td><td class="txt" title="${h(x.name)}">${h(x.name)}</td>
       ${mcells(x, '売上')}${mcells(x, '受領')}
-      <td><span class="b ${x.judge === '一致' ? 'b-ok' : 'b-diff'}">${x.judge}</span></td>
+      <td><span class="b ${x.judge === '一致' ? 'b-ok' : 'b-diff'}">${h(x.judge)}</span></td>
       <td>${x.basis ? h(x.basis) : '<span class="zero">—</span>'}</td>
       <td class="key">${x.mkey ? `<a href="${base + qs({ view: 'match', fbasis: x.basis_no, fkey: x.mkey })}" title="同じ照合キーで一致した明細を表示">${h(x.mkey)}</a>` : '<span class="zero">—</span>'}</td>
-      <td class="n" title="${x.side}ファイルの行">${x.row_no}</td>
+      <td class="n" title="${x.side}ファイルの行">${h(x.row_no)}</td>
       ${isDiff ? `<td style="text-align:center"><input type="checkbox" class="js-check" aria-label="確認済み"${x.checked ? ' checked' : ''}></td>
       <td class="cm"><input class="cin js-comment" value="${h(x.comment)}" maxlength="1000" placeholder="差異の理由・対応" aria-label="コメント"></td>` : ''}</tr>`).join('') ||
       `<tr><td colspan="${ncols}" class="zero" style="text-align:center;padding:24px">${isDiff ? '条件に合う不一致の明細はありません。' : '条件に合う一致の明細はありません。'}</td></tr>`}</tbody></table></div>
@@ -2097,8 +2220,8 @@ ${view !== 'item' && view !== 'dsi' ? `<section class="card"><h2>相手先商品
     <label class="lbl js-csv">文字コード<select class="fld" name="encoding">${Object.entries(RM.ENCODINGS).map(([k, v]) => opt(k, v, l.encoding === k)).join('')}</select></label>
     <label class="lbl js-csv">区切り文字<select class="fld" name="delimiter">${Object.entries(RM.DELIMITERS).map(([k, v]) => opt(k, v, l.delimiter === k)).join('')}</select></label>
     <label class="lbl js-excel">シート名(空欄=先頭)<input class="fld" name="sheet_name" value="${h(l.sheet_name || '')}" style="width:160px"></label>
-    <label class="lbl">見出し行<input class="fld" type="number" name="header_row" value="${l.header_row || 1}" min="1" style="width:90px"></label>
-    <label class="lbl">データ開始行<input class="fld" type="number" name="data_start_row" value="${l.data_start_row || 2}" min="2" style="width:90px"></label>
+    <label class="lbl">見出し行<input class="fld" type="number" name="header_row" value="${h(l.header_row || 1)}" min="1" style="width:90px"></label>
+    <label class="lbl">データ開始行<input class="fld" type="number" name="data_start_row" value="${h(l.data_start_row || 2)}" min="2" style="width:90px"></label>
     <label class="chk" style="align-self:center"><input type="checkbox" name="store_conv" value="1"${l.store_conv ? ' checked' : ''}> 店舗コードを出荷先マスタで相手先店番に変換する</label>`;
 
   async function pageLayouts() {
@@ -2110,11 +2233,11 @@ ${head('受領レイアウト・得意先割当', '得意先ごとの受領デ�
   <div class="tblwrap"><table class="tbl"><thead><tr><th>レイアウト名</th><th>形式</th><th>文字コード</th><th class="n">列数</th><th>見出し行/開始行</th><th class="n">割当得意先</th><th>更新日時</th><th>操作</th></tr></thead>
   <tbody>${lays.map(l => `<tr><td>${l.is_standard ? '<span class="b b-std">標準</span> ' : ''}${h(l.name)}</td>
     <td>${l.file_type === 'excel' ? 'Excel' + (l.sheet_name ? `(シート「${h(l.sheet_name)}」)` : '') : `CSV(${h(RM.DELIMITERS[l.delimiter] || l.delimiter)})`}${l.store_conv ? ' <span class="b b-g">店番変換</span>' : ''}</td>
-    <td>${l.file_type === 'csv' ? h(RM.ENCODINGS[l.encoding] || l.encoding) : '—'}</td><td class="n">${l.columns.length}</td><td>${l.header_row} / ${l.data_start_row}</td>
+    <td>${l.file_type === 'csv' ? h(RM.ENCODINGS[l.encoding] || l.encoding) : '—'}</td><td class="n">${h(l.columns.length)}</td><td>${h(l.header_row)} / ${h(l.data_start_row)}</td>
     <td class="n">${l.is_standard && !cnt(l.id) ? '(割当なしの全得意先)' : cnt(l.id)}</td><td>${dt(l.updated_at)}</td>
-    <td><div class="row" style="gap:6px"><a href="#/layout/${l.id}" class="btn btn-s">編集</a>${l.is_standard ? '' : `
-      <button type="button" class="btn btn-s" data-act="layout-standard" data-id="${l.id}" data-name="${h(l.name)}">標準にする</button>
-      <button type="button" class="btn btn-s btn-danger" data-act="layout-delete" data-id="${l.id}" data-name="${h(l.name)}">削除</button>`}</div></td></tr>`).join('')}</tbody></table></div>
+    <td><div class="row" style="gap:6px"><a href="#/layout/${+l.id}" class="btn btn-s">編集</a>${l.is_standard ? '' : `
+      <button type="button" class="btn btn-s" data-act="layout-standard" data-id="${+l.id}" data-name="${h(l.name)}">標準にする</button>
+      <button type="button" class="btn btn-s btn-danger" data-act="layout-delete" data-id="${+l.id}" data-name="${h(l.name)}">削除</button>`}</div></td></tr>`).join('')}</tbody></table></div>
   <details><summary class="btn btn-p" style="display:inline-flex;list-style:none">+ 新規(サンプルファイルから作成)</summary>
     <form data-form="layout-new" style="display:flex;flex-direction:column;gap:12px;margin-top:12px;background:var(--bg);border-radius:6px;padding:14px 16px">
       <div class="filters">${fileFields({ file_type: 'excel', encoding: 'cp932', delimiter: ',' }, true)}</div>
@@ -2152,9 +2275,9 @@ ${head(`受領レイアウト編集:${h(l.name)}${l.is_standard ? ' <span class=
   ${missing.length ? `<div class="msg msg-warn">下の表で、各列の「役割」を選んで<strong>保存</strong>してください。まだ設定されていない必須の役割:<strong>${missing.map(r => r[1]).join('・')}</strong>(見出し名から推測できた列は、あらかじめ設定してあります)</div>` : ''}
   ${problems.map(p => `<div class="msg msg-err">${h(p)}</div>`).join('')}
   <div class="tblwrap"><table class="tbl"><thead><tr><th class="n">列</th><th>見出し名</th><th>サンプル値(1行目)</th><th>役割</th><th>日付書式</th></tr></thead><tbody>
-  ${l.columns.filter(c => all || c.role).map(c => `<tr class="${c.role ? 'used' : ''}"><td class="n">${c.col_no}</td><td>${h(c.header)}</td><td>${h((l.sample_rows[0] || [])[c.col_no - 1] || '')}</td>
-    <td><select class="fld fld-s" name="role_${c.col_no}" aria-label="${h(c.header)} の役割" style="width:190px"><option value="">未使用</option>${RM.ROLES.map(([k, lb, req]) => opt(k, lb + (req ? '(必須)' : ''), c.role === k)).join('')}</select></td>
-    <td><select class="fld fld-s js-fmt" name="fmt_${c.col_no}" aria-label="日付書式"${c.role === 'tdate' ? '' : ' hidden'}>${Object.entries(RM.DATE_FORMATS).map(([k, v]) => opt(k, v, c.date_format === k)).join('')}</select></td></tr>`).join('')}
+  ${l.columns.filter(c => all || c.role).map(c => `<tr class="${c.role ? 'used' : ''}"><td class="n">${h(c.col_no)}</td><td>${h(c.header)}</td><td>${h(((l.sample_rows || [])[0] || [])[c.col_no - 1] || '')}</td>
+    <td><select class="fld fld-s" name="role_${+c.col_no}" aria-label="${h(c.header)} の役割" style="width:190px"><option value="">未使用</option>${RM.ROLES.map(([k, lb, req]) => opt(k, lb + (req ? '(必須)' : ''), c.role === k)).join('')}</select></td>
+    <td><select class="fld fld-s js-fmt" name="fmt_${+c.col_no}" aria-label="日付書式"${c.role === 'tdate' ? '' : ' hidden'}>${Object.entries(RM.DATE_FORMATS).map(([k, v]) => opt(k, v, c.date_format === k)).join('')}</select></td></tr>`).join('')}
   </tbody></table></div>
   <p class="note">${all ? '' : '役割を設定していない列は非表示です。別の列に役割を付けるには「すべての列を表示」を押してください。'}販売先コードの役割がない場合は、照合作成時に指定した販売先として扱います。「店舗コード」の役割の列は、ファイル形式で「店番変換」を指定すると出荷先マスタで相手先店番に変換し、指定しない場合はそのまま相手先店番として使います。</p></section>
 <div class="row"><div class="right"><a href="#/layouts" class="btn">一覧へ戻る</a><button type="submit" class="btn btn-p">保存</button></div></div>
