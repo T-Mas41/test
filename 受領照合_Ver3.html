@@ -207,6 +207,8 @@ a.chip.on{background:var(--grad);color:#fff}
 .tbl.lines td.txt{white-space:nowrap;max-width:none;min-width:0;overflow:visible}
 .tbl.lines td.cm{width:auto;min-width:280px}.tbl.lines td.cm .cin{width:280px;min-width:280px}
 .tbl.lines th.gs,.tbl.lines th.gr{text-align:center}
+.tbl.dayord tr.grp td{background:#EEF4FC;border-top:2px solid #C9DAF0;white-space:nowrap}.tbl.dayord tr.grp.r-diff td{background:#FFF6DA}
+.tbl.dayord tr.other td{color:#8A98AA}
 </style>
 </head>
 <body>
@@ -653,21 +655,25 @@ a.chip.on{background:var(--grad);color:#fff}
       for (let r = 0; r < nrows; r++) {
         const row = sh.rows[r];
         const ht = sh.heights && sh.heights[r];
-        let x = `<row r="${r + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>`;
+        let x = `<row r="${r + 1}"${ht ? ` ht="${ht}" customHeight="1"` : ''}${sh.hiddenRows && sh.hiddenRows.has(r) ? ' hidden="1"' : ''}>`;
         for (let c = 0; c < row.length; c++) {
           const cell = row[c];
           if (!cell) continue;
           const ref = colName(c + 1) + (r + 1);
           const s = cell.s ? ` s="${cell.s}"` : '';
           const v = cell.v;
-          if (v === null || v === undefined || v === '') x += `<c r="${ref}"${s}/>`;
+          if (cell.f) x += `<c r="${ref}"${s}><f>${xesc(cell.f)}</f>${typeof v === 'number' && isFinite(v) ? `<v>${v}</v>` : ''}</c>`;  // 数式(値は開いたときの表示用)
+          else if (v === null || v === undefined || v === '') x += `<c r="${ref}"${s}/>`;
           else if (typeof v === 'number' && isFinite(v)) x += `<c r="${ref}"${s}><v>${v}</v></c>`;
           else x += `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
         }
         out.push(x + '</row>');
       }
       out.push('</sheetData>');
-      if (sh.filter && nrows > 0) out.push(`<autoFilter ref="${sh.filterRef || `A1:${colName(ncols)}${nrows}`}"/>`);
+      if (sh.filter && nrows > 0) {
+        const fc = (sh.filterCols || []).map(c => `<filterColumn colId="${c.colId}"><filters>${c.values.map(v => `<filter val="${xesc(v)}"/>`).join('')}</filters></filterColumn>`).join('');
+        out.push(`<autoFilter ref="${sh.filterRef || `A1:${colName(ncols)}${nrows}`}"${fc ? `>${fc}</autoFilter>` : '/>'}`);
+      }
       if (sh.merges && sh.merges.length) out.push(`<mergeCells count="${sh.merges.length}">${sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`);
       out.push('<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
         '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>');  // A4横・幅1ページ
@@ -679,7 +685,7 @@ a.chip.on{background:var(--grad);color:#fff}
     files.unshift(
       { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>') },
       { name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
-      { name: 'xl/workbook.xml', data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${ns}><bookViews><workbookView/></bookViews><sheets>${sheetList}</sheets>${defNames ? '<definedNames>' + defNames + '</definedNames>' : ''}</workbook>`) },
+      { name: 'xl/workbook.xml', data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ${ns}><bookViews><workbookView/></bookViews><sheets>${sheetList}</sheets>${defNames ? '<definedNames>' + defNames + '</definedNames>' : ''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`) },
       { name: 'xl/_rels/workbook.xml.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) },
       { name: 'xl/styles.xml', data: enc.encode(stylesXml()) },
     );
@@ -1477,6 +1483,25 @@ a.chip.on{background:var(--grad);color:#fff}
     if (vals.length !== keys.length) throw new Error('キーが不正です');
     return Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
   };
+  // 日別の明細を伝票番号別にまとめる(②伝票番号の照合と同じく、相手先注文番号ごとに全期間の売上・受領の金額を比べる)
+  RM.dayOrders = async (id, date) => {
+    const l = await lines(id);
+    const S = l.sales.map(x => ['売上', x]), R = l.receipt.map(x => ['受領', x]), all = S.concat(R);
+    const orders = new Set(all.filter(([, x]) => x.tdate === date).map(([, x]) => x.order_no));
+    const groups = [];
+    for (const o of orders) {
+      const ls = all.filter(([, x]) => x.order_no === o && (o !== '' || x.tdate === date))  // 注文番号なしはその日の分だけ
+        .map(([side, x]) => Object.assign({ side }, x))
+        .sort((a, b) => (a.tdate + (a.side === '売上' ? 0 : 1) + String(a.row_no).padStart(9, '0')).localeCompare(b.tdate + (b.side === '売上' ? 0 : 1) + String(b.row_no).padStart(9, '0')));
+      const sum = side => ls.filter(x => x.side === side).reduce((t, x) => t + x.amt, 0);
+      const s = sum('売上'), r = sum('受領');
+      const dates = [...new Set(ls.map(x => x.tdate))].sort();
+      groups.push({ order: o, ls, s, r, d: s - r, ok: o !== '' && s === r, noorder: o === '', dates, other: dates.some(d => d !== date),
+        stores: [...new Set(ls.map(x => x.store).filter(Boolean))].sort() });
+    }
+    groups.sort((a, b) => (a.noorder - b.noorder) || a.order.localeCompare(b.order, 'ja', { numeric: true }));
+    return { matched: groups.filter(g => g.ok), unmatched: groups.filter(g => !g.ok) };
+  };
   RM.detail = async (id, view, keyStr) => {
     const filt = RM.keyFilter(view, keyStr), l = await lines(id);
     const row = (await RM.aggregate(id, view)).find(r => r.key_str === keyStr) || null;
@@ -1622,15 +1647,29 @@ a.chip.on{background:var(--grad);color:#fff}
         for (let i = 0; i < 3; i++) { if (isS) tot.s[i] += arr[i]; else tot.r[i] += arr[i]; tot.d[i] += d[i]; }
       }
       const hr = 4, last = hr + ls.length;
-      const totRow = [{ v: `合計(${ls.length.toLocaleString()}行)`, s: st(0, 0, 8) }];
+      // 判定=不一致 の行だけを表示した状態で出力する(フィルタの条件を設定し、それ以外の行は非表示)
+      const FILTER_JUDGE = '不一致', jcol = names.indexOf('判定'), hidden = new Set(), vis = { s: [0, 0, 0], r: [0, 0, 0], d: [0, 0, 0] };
+      let nvis = 0;
+      ls.forEach((x, i) => {
+        if (x.judge !== FILTER_JUDGE) { hidden.add(hr + i); return; }
+        nvis++;
+        const isS = x.side === '売上', arr = [x.amt, x.qty, x.wt];
+        for (let k = 0; k < 3; k++) { (isS ? vis.s : vis.r)[k] += arr[k]; vis.d[k] += isS ? arr[k] : -arr[k]; }
+      });
+      const totRow = [{ v: `合計(表示中の行・${FILTER_JUDGE} ${nvis.toLocaleString()}行 / 全${ls.length.toLocaleString()}行)`, s: st(0, 0, 8) }];
       for (let i = 1; i < keyH.length; i++) totRow.push({ v: '', s: st(0, 0, 8) });
-      for (const arr of [tot.s, tot.r, tot.d]) for (const mm of LMS) totRow.push({ v: mval(arr, mm), s: st(0, qfmt(mm, mval(arr, mm)), 8) });
+      let ci = keyH.length;
+      for (const arr of [vis.s, vis.r, vis.d]) for (const mm of LMS) {
+        const cn = RM.colName(++ci);
+        totRow.push({ v: mval(arr, mm), f: ls.length ? `SUBTOTAL(109,${cn}${hr + 1}:${cn}${last})` : '', s: st(0, qfmt(mm, mval(arr, mm)), 8) });
+      }
       for (const _ of tail) totRow.push({ v: '', s: st(0, 0, 8) });
       rows.push(totRow);
       sheets.push({ name, freeze: true, freezeRows: hr, filter: true, rows, filterRef: `A${hr}:${RM.colName(names.length)}${last}`,
+        filterCols: ls.length ? [{ colId: jcol, values: [FILTER_JUDGE] }] : [], hiddenRows: hidden,
         widths: [7, 12, 16, 11, 20, 18, 28].concat(Array(9).fill(11), [8, 24, 30, 12, 16, 13, 9], isDiff ? [9, 40] : []) });
     };
-    await lineSheet('all', '照合明細(判定 = 一致 / 不一致 / 未受領。差異 = 売上 − 受領。判定・照合基準・照合キーのフィルタで絞り込めます)', '照合明細');
+    await lineSheet('all', '照合明細(判定=不一致 で絞り込んで出力しています。判定のフィルタを解除すると、一致・未受領の明細も表示されます。差異 = 売上 − 受領)', '照合明細');
     return RM.writeXlsx(sheets);
   };
 
@@ -2106,24 +2145,42 @@ ${head(`照合結果:${h(m.cust)} ${h(m.cust_name || '')}`, `${fmtDate(m.date_fr
     try { d = await RM.detail(id, view, key); } catch (_) { return { redirect: '/match/' + id, flash: { err: '明細のキーが不正です。' } }; }
     if (!d.row) return { redirect: '/match/' + id + '?view=' + view, flash: { err: '該当する行がありません。' } };
     const r = d.row, V = RM.VIEWS[view], base = '#/match/' + id;
-    const tbl = (title, color, lines, isR, tot) => `<section class="card"><h2 style="color:${color}">${title}${lines.length}行</h2><div class="tblwrap"><table class="tbl">
-      <thead><tr><th>取引日付</th><th>注文番号</th><th>店番</th>${isR ? '<th>相手先商品コード</th><th>商品名(受領)</th>' : '<th>売上伝票番号</th><th>商品コード</th><th>販売先商品識別ｺｰﾄﾞ</th><th>商品名</th>'}<th class="n">数量</th><th class="n">重量</th><th class="n">金額</th><th>判定</th><th>照合基準</th><th>照合キー</th></tr></thead>
-      <tbody>${lines.map(x => `<tr><td>${fmtDate(x.tdate)}</td><td>${h(x.order_no)}</td><td title="${h(x.store_code ? '店舗コード ' + x.store_code : '')}">${h(x.store)}</td>${isR
-        ? `<td>${h(x.partner_code)}</td><td>${h(x.name)}</td>`
-        : `<td>${h(x.slip_no)}</td><td>${h(x.own_code)}</td><td>${h(x.partner_code || '')}</td><td>${h(x.name)}</td>`}
-        <td class="n">${fQty(x.qty)}</td><td class="n">${fWt(x.wt)}</td><td class="n">${fAmt(x.amt)}</td>
-        <td><span class="b ${x.judge === '一致' ? 'b-ok' : x.judge === '未受領' ? 'b-un' : 'b-diff'}">${h(x.judge)}</span></td><td>${h(x.basis || '')}</td><td class="key">${h(x.mkey || '')}</td></tr>`).join('') || `<tr><td colspan="${isR ? 11 : 13}" class="zero">${isR ? '受領' : '売上'}側に明細はありません</td></tr>`}</tbody>
-      ${lines.length ? `<tfoot><tr><td colspan="${isR ? 5 : 7}">計</td><td class="n">${fQty(tot[1])}</td><td class="n">${fWt(tot[2])}</td><td class="n">${fAmt(tot[0])}</td><td colspan="3"></td></tr></tfoot>` : ''}</table></div></section>`;
+    // 差異のある日の切替
+    const days = (await RM.aggregate(id, 'day')).filter(x => x.judge !== 'ok'), kstr = r.key_str, dkey = r.key[0], di = days.findIndex(x => x.key_str === kstr);
+    const dayHref = x => `${base}/detail${qs({ view, key: x.key_str })}`;
+    const daySel = `<form class="row" style="gap:8px" data-form="day-jump" data-base="${base}"><label class="chk">差異のある日 <select name="key" class="fld fld-s js-autosubmit">
+      ${di >= 0 ? '' : opt(kstr, RM.fmtDate(dkey) + ' ' + r.judge_label, true)}${days.map(x => opt(x.key_str, `${RM.fmtDate(x.key[0])} ${x.judge_label} ${signed(RM.fAmt, x.d[0])}`, x.key_str === kstr)).join('')}</select></label>
+      ${di > 0 ? `<a class="btn btn-s" href="${dayHref(days[di - 1])}">← 前の日</a>` : ''}${di >= 0 && di < days.length - 1 ? `<a class="btn btn-s" href="${dayHref(days[di + 1])}">次の日 →</a>` : ''}</form>`;
+    const od = await RM.dayOrders(id, dkey);
+    const LCOLS = 15;
+    const mc = (x, side) => x.side === side
+      ? `<td class="n">${fQty(x.qty)}</td><td class="n">${fWt(x.wt)}</td><td class="n amt ${side === '売上' ? 'as' : 'ar'}">${fAmt(x.amt)}</td>`
+      : `<td class="n"></td><td class="n"></td><td class="n amt ${side === '売上' ? 'as' : 'ar'}"></td>`;
+    const groupRows = g => `<tr class="grp ${g.ok ? '' : g.noorder ? '' : 'r-diff'}"><td colspan="4"><b>${g.noorder ? '(注文番号なし)' : '注文番号 ' + h(g.order)}</b>
+        <span class="sub">${g.ls.length}行${g.stores.length ? ' ・ 店番 ' + h(g.stores.join('、')) : ''}${g.other ? ' ・ <b>他の日付を含む</b>(' + g.dates.map(x => fmtDate(x)).join('、') + ')' : ''}</span></td>
+        <td colspan="3" class="n">伝票計:売上 <b>${fAmt(g.s)}</b> ・ 受領 <b>${fAmt(g.r)}</b> ・ 差額 ${dcell(fAmt, g.d)}</td><td colspan="6"></td>
+        <td colspan="2">${g.noorder ? '<span class="b b-un">対象外</span>' : g.ok ? '<span class="b b-ok">伝票一致</span>' : '<span class="b b-diff">伝票不一致</span>'}</td></tr>` +
+      g.ls.map(x => `<tr class="${x.tdate === dkey ? '' : 'other'}"><td><span class="b ${x.side === '売上' ? 'b-s' : 'b-r'}">${x.side}</span></td><td>${fmtDate(x.tdate)}</td>
+        <td title="${h(x.store_code ? '店舗コード ' + x.store_code : '')}">${h(x.store)}</td><td class="txt">${h(x.store_name)}</td><td>${h(x.partner_code)}</td><td class="txt">${h(x.name)}</td><td>${h(x.slip_no || '')}</td>
+        ${mc(x, '売上')}${mc(x, '受領')}<td><span class="b ${x.judge === '一致' ? 'b-ok' : x.judge === '未受領' ? 'b-un' : 'b-diff'}">${h(x.judge)}</span></td><td>${h(x.basis || '')}</td></tr>`).join('');
+    const orderTable = (gs, empty) => `<div class="tblwrap"><table class="tbl compact lines dayord">
+      <thead><tr><th>区分</th><th>取引日付</th><th>店番</th><th>店舗名</th><th>相手先商品コード</th><th>商品名</th><th>売上伝票番号</th>
+        <th class="gs n">売上<br>数量</th><th class="gs n">売上<br>重量</th><th class="gs n amt">売上<br>金額</th><th class="gr n">受領<br>数量</th><th class="gr n">受領<br>重量</th><th class="gr n amt">受領<br>金額</th><th>判定</th><th>照合基準</th></tr></thead>
+      <tbody>${gs.map(groupRows).join('') || `<tr><td colspan="${LCOLS}" class="zero" style="text-align:center;padding:18px">${empty}</td></tr>`}</tbody></table></div>`;
+    const sumG = gs => ({ n: gs.length, s: gs.reduce((t, g) => t + g.s, 0), r: gs.reduce((t, g) => t + g.r, 0) });
+    const su = sumG(od.unmatched), sm = sumG(od.matched);
     return { nav: 'matches', title: '明細', html: `
-${head(`明細:${V.k1} ${h(r.k1)}`, h(r.k2 || ''), '', `<a href="${base}?view=${view}" class="back">← 照合結果(${V.label})に戻る</a>`)}
+${head(`日別の明細:${h(r.k1)}`, '伝票番号(相手先注文番号)ごとに、全期間の売上金額と受領金額を比べています(②伝票番号の照合と同じ考え方)', daySel, `<a href="${base}?view=${view}" class="back">← 照合結果(${V.label})に戻る</a>`)}
 <div class="info"><div><div class="k">販売先</div><div class="v">${h(m.cust)} ${h(m.cust_name || '')}</div></div>
   <div><div class="k">判定</div><span class="b ${r.badge}">${h(r.judge_label)}</span></div>
-  <div><div class="k">差異(売上−受領)</div><div class="v">${RM.measures(view).map(x => `${x.label} ${dcell(FMT[x.key], r.d[x.idx])}`).join(' / ')}</div></div></div>
-<div style="display:flex;flex-direction:column;gap:16px">${tbl('売上明細(自社)', '#3B5CC4', d.sales, false, r.s)}${tbl('受領明細(得意先)', '#9A4A16', d.receipt, true, r.r)}</div>
-${view !== 'item' && view !== 'dsi' ? `<section class="card"><h2>相手先商品別の比較</h2><div class="tblwrap"><table class="tbl">
-  <thead><tr><th>相手先商品コード</th><th>商品名</th><th class="n">売上 金額</th><th class="n">受領 金額</th><th class="n">差異 数量</th><th class="n">差異 重量</th><th class="n">差異 金額</th><th>判定</th></tr></thead>
-  <tbody>${d.products.map(p => `<tr class="${p.row_cls}"><td>${h(p.key[0])}</td><td>${h(p.name)}</td><td class="n">${p.s ? fAmt(p.s[0]) : '—'}</td><td class="n">${p.r ? fAmt(p.r[0]) : '—'}</td>
-    <td class="n">${dcell(fQty, p.d[1])}</td><td class="n">${dcell(fWt, p.d[2])}</td><td class="n">${dcell(fAmt, p.d[0])}</td><td><span class="b ${p.badge}">${h(p.judge_label)}</span></td></tr>`).join('')}</tbody></table></div></section>` : ''}
+  <div><div class="k">売上(自社)</div><div class="v">${r.s ? fAmt(r.s[0]) : '—'}</div></div><div><div class="k">受領(得意先)</div><div class="v">${r.r ? fAmt(r.r[0]) : '—'}</div></div>
+  <div><div class="k">差異(売上−受領)</div><div class="v">${RM.measures(view).map(x => `${x.label} ${dcell(FMT[x.key], r.d[x.idx])}`).join(' / ')}</div></div>
+  <div><div class="k">伝票番号別</div><div class="v"><span class="b b-diff">不一致 ${su.n}件</span> <span class="b b-ok">一致 ${sm.n}件</span></div></div></div>
+<section class="card"><div class="row"><h2>②伝票番号別で不一致の明細</h2><span class="sub">${su.n}伝票 ・ 売上 ${fAmt(su.s)} ・ 受領 ${fAmt(su.r)} ・ 差額 ${dcell(fAmt, su.s - su.r)}</span></div>
+  ${orderTable(od.unmatched, 'この日の伝票はすべて伝票番号別で一致しています。')}</section>
+<section class="card"><div class="row"><h2>②伝票番号別で一致の明細</h2><span class="sub">${sm.n}伝票 ・ 売上 ${fAmt(sm.s)} ・ 受領 ${fAmt(sm.r)}</span></div>
+  ${orderTable(od.matched, '伝票番号別で一致した伝票はありません。')}
+  <p class="note">「判定」「照合基準」は①〜⑥の照合での最終結果です。他の日付の明細(同じ注文番号)は薄い色で表示しています。注文番号が空欄の明細は伝票番号では照合できないため「対象外」として不一致側に表示します。</p></section>
 <section class="card"><h2>確認状況</h2>
   <form data-form="detail-confirm" data-id="${id}" data-view="${view}" data-key="${h(key)}" style="display:flex;flex-direction:column;gap:10px">
     <label class="chk" style="font-size:14px"><input type="checkbox" name="checked" value="1"${r.checked ? ' checked' : ''}> 確認済みにする</label>
@@ -2336,6 +2393,7 @@ ${head('バックアップ・復元', 'データはこのPCのブラウザ内に
     'list-filter': async (f, fd) => go('/matches' + qs({ cust: fd.get('cust'), from: fd.get('from'), to: fd.get('to'), unchecked: fd.get('unchecked') })),
     'result-filter': async (f, fd) => go(f.dataset.base.slice(1) + qs({ view: f.dataset.view, fdate: fd.get('fdate'), fstore: fd.get('fstore'), forder: fd.get('forder'),
       fside: fd.get('fside'), fbasis: fd.get('fbasis'), fkey: fd.get('fkey'), fjudge: fd.get('fjudge'), only_diff: fd.get('only_diff'), only_unc: fd.get('only_unc'), q: fd.get('q') })),
+    'day-jump': async (f, fd) => go(f.dataset.base.slice(1) + '/detail' + qs({ view: 'day', key: fd.get('key') })),
     'shops-filter': async (f, fd) => go('/shops' + qs({ q: fd.get('q') })),
     'shops-import': async f => {
       const file = await readFile(f.querySelector('input[name=file]'));
