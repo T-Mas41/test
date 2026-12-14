@@ -1899,7 +1899,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
     const onlyDiff = q.get('only_diff') === '1', onlyUnc = q.get('only_unc') === '1', kw = (q.get('q') || '').trim();
     const fdate = q.get('fdate') || '', fstore = q.get('fstore') || '', forder = (q.get('forder') || '').trim();
     const fside = q.get('fside') || '', fbasis = q.get('fbasis') || '', fkey = (q.get('fkey') || '').trim(), freason = q.get('freason') || '';
-    const t = await RM.totals(id), cnt = await RM.counts(id), chk = await RM.checkTotals(id);
+    const t = await RM.totals(id), cnt = await RM.counts(id);
     const base = '#/match/' + id;
     const href = p => base + qs({ view, fdate, fstore, forder, fside, fbasis, fkey, freason, only_diff: onlyDiff ? 1 : '', only_unc: onlyUnc ? 1 : '', q: kw, page: p });
     const tabs = [['day', '日別', cnt.day, true], ['diff', '差異明細', cnt.diff, true], ['match', '一致明細', cnt.match, false], ['excluded', '除外明細', cnt.excluded, false]]
@@ -1976,7 +1976,7 @@ ${m.errors.length ? `<div class="sub">次の行は読み込めなかったため
       <td>${h(fmtDate(x.tdate))}</td><td>${h(x.order_no)}</td><td>${h(x.store)}</td><td>${h(x.partner_code)}</td><td class="txt">${h(x.name)}</td>${mc(x, '売上')}${mc(x, '受領')}</tr>`).join('') ||
       '<tr><td colspan="14" class="zero" style="text-align:center;padding:24px">除外明細はありません(取り込んだデータ行はすべて照合の対象です)。</td></tr>'}</tbody></table></div>
     ${pager(page, pages, total, href)}
-    <p class="note" style="margin-top:8px">差異明細・一致明細に含まれない行です(キー項目が空欄の行=空行・合計行など、日付や数値が読めない取込エラーの行、他の販売先の行)。照合の対象外のため、合計金額のチェックでは除外明細として数えます。</p></div>`;
+    <p class="note" style="margin-top:8px">差異明細・一致明細に含まれない行です(キー項目が空欄の行=空行・合計行など、日付や数値が読めない取込エラーの行、他の販売先の行)。照合の対象外のため、照合結果には含みません(Excelレポートのサマリで取込データとの合計チェックを確認できます)。</p></div>`;
       }
     } else {
       // 差異明細 / 一致明細: 売上・受領の明細を1行ずつ表示
@@ -2051,19 +2051,6 @@ ${head(`照合結果:${h(m.cust)} ${h(m.cust_name || '')}`, `${fmtDate(m.date_fr
   <div class="tcard ${t.d[0] ? 'is-diff' : 'is-ok'}"><div class="k">差額(売上−受領)</div><div class="v">${signed(fAmt, t.d[0])}</div>
     <div class="d">${t.d[0] ? `<a href="${base}?view=day">日別で内訳を確認</a> ・ <a href="${base}?view=diff">差異明細 ${fAmt(cnt.diff)}行</a>` : '✓ 合計は一致しています'}</div></div>
 </div>
-${chk ? `<section class="card"><div class="row"><h2>取込データとの合計チェック</h2>
-  <span class="b big ${chk.ok ? 'b-ok' : 'b-r'}">${chk.ok ? '✓ 一致' : '不一致'}</span>
-  <span class="sub">差異明細 + 一致明細 + 除外明細 の行数・金額が、取り込んだファイルの全データ行の合計と合うかを確認しています</span></div>
-  <div class="tblwrap"><table class="tbl compact" style="width:auto;min-width:640px"><thead><tr><th></th><th class="gs n">売上 行数</th><th class="gs n amt">売上 金額</th><th class="gr n">受領 行数</th><th class="gr n amt">受領 金額</th></tr></thead><tbody>
-  ${[['差異明細', 'diff', 'diff'], ['一致明細', 'match', 'match'], ['除外明細', 'exc', 'excluded']].map(([lb, k, v]) => `<tr><td><a href="${base}?view=${v}">${lb}</a></td>
-    <td class="n">${fAmt(chk.s[k].n)}</td><td class="n amt as">${fAmt(chk.s[k].amt)}</td><td class="n">${fAmt(chk.r[k].n)}</td><td class="n amt ar">${fAmt(chk.r[k].amt)}</td></tr>`).join('')}
-  </tbody><tfoot>
-  <tr><td>3区分の合計</td><td class="n">${fAmt(chk.s.sum.n)}</td><td class="n">${fAmt(chk.s.sum.amt)}</td><td class="n">${fAmt(chk.r.sum.n)}</td><td class="n">${fAmt(chk.r.sum.amt)}</td></tr>
-  <tr><td>取込データの合計</td><td class="n">${fAmt(chk.s.file.n)}</td><td class="n">${fAmt(chk.s.file.amt)}</td><td class="n">${fAmt(chk.r.file.n)}</td><td class="n">${fAmt(chk.r.file.amt)}</td></tr>
-  <tr><td>判定</td>${[chk.s, chk.r].map(x => `<td colspan="2" class="n">${x.ok ? '<span class="b b-ok">一致</span>' : `<span class="b b-r">不一致</span> 差 金額 ${dcell(fAmt, x.damt)}・行数 ${dcell(fAmt, x.dn)}`}</td>`).join('')}</tr>
-  </tfoot></table></div>
-  ${chk.s.file.bad || chk.r.file.bad ? `<div class="msg msg-warn">金額が読めない行があります(売上 ${chk.s.file.bad}行・受領 ${chk.r.file.bad}行)。これらの行は除外明細に入り、金額0円として合計しています。</div>` : ''}</section>`
-  : '<div class="msg msg-warn">この照合は以前の版で作成したため、取込データとの合計チェックができません。「再取込・再照合」するとチェックできます。</div>'}
 <section class="panel"><nav class="tabs" aria-label="照合結果">${tabs}</nav>${body}</section>` };
   }
 
