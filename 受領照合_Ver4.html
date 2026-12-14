@@ -209,6 +209,11 @@ a.chip.on{background:var(--grad);color:#fff}
 .tbl.lines th.gs,.tbl.lines th.gr{text-align:center}
 .tbl.dayord tr.grp td{background:#EEF4FC;border-top:2px solid #C9DAF0;white-space:nowrap}.tbl.dayord tr.grp.r-diff td{background:#FFF6DA}
 .tbl.dayord tr.other td{color:#8A98AA}
+.rules{margin-top:16px}.rules h3{font-size:14px;margin:0 0 8px;color:#1A5FB4}
+.rules-grid{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:20px}.rules ul{margin:0;padding-left:18px;line-height:1.8;font-size:13px}
+.rules ul.rules-judge{list-style:none;padding:0}.rules-judge li{display:grid;grid-template-columns:76px 1fr;gap:8px;align-items:start;margin-bottom:4px;line-height:1.6}.rules-judge .b{text-align:center}
+.rules .tbl td{white-space:nowrap;font-size:12.5px}.rules p.sub{margin:0 0 8px}
+@media (max-width:1200px){.rules-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1994,7 +1999,31 @@ ${head('作業ダッシュボード', '売上データと受領データの照�
     <tbody>${recent.map(m => `<tr><td><a href="#/match/${+m.id}">${h(m.cust)} ${h(m.cust_name || '')}</a></td><td>${fmtDate(m.date_from).slice(5)}〜${fmtDate(m.date_to).slice(5)}</td>
       <td class="n">${h(signed(fAmt, m.total_diff_amt || 0))}</td><td class="n">${num(m.unchecked_rows)}</td><td>${judgeBadge(m)}</td></tr>`).join('') ||
       '<tr><td colspan="5" class="zero">照合はまだありません。</td></tr>'}</tbody></table></div></div>
-</div>` };
+</div>
+${rulesCard()}` };
+  }
+  // ホーム: 照合ルールの説明(手順・端数は RM.STEPS / RM.TOL から作るので、ルールを変えると表示も変わる)
+  function rulesCard() {
+    const tolOf = x => (!x.tol ? '—' : x.tolPrice ? `±${RM.TOL6}円(単価と数量/重量が同じとき)` : `±${RM.TOL}円`);
+    const keyOf = x => (x.mz ? '取引日付が当月より前の明細' : x.keys.map(k => RM.KEY_LABEL[k]).join(' + '));
+    return `<section class="card rules"><h2>照合ルール</h2>
+  <div class="rules-grid">
+    <div><h3>1. 準備</h3><ul>
+      <li><b>照合期間</b>は売上データの<b>売上日付</b>。最も早い売上日付の月を<b>当月</b>とします。</li>
+      <li>店舗コードは出荷先マスタで<b>相手先店番</b>に変換して照合します。</li>
+      <li>注文番号・店番・商品コードは<b>数値として比較</b>(頭の0は無視)。</li></ul></div>
+    <div><h3>2. 照合の順番</h3>
+      <p class="sub">上から順に、キーごとの「売上金額 − 受領金額」が0円なら一致。一致した明細は次の手順から外れます。</p>
+      <table class="tbl compact"><thead><tr><th>手順</th><th>キー</th><th>端数として認める差額</th></tr></thead>
+      <tbody>${RM.STEPS.map(x => `<tr><td>${h(x.label)}</td><td>${h(keyOf(x))}</td><td>${h(tolOf(x))}</td></tr>`).join('')}</tbody></table></div>
+    <div><h3>3. 明細の判定</h3><ul class="rules-judge">
+      <li><span class="b b-ok">一致</span>いずれかの手順で差額0円</li>
+      <li><span class="b b-fr">端数一致</span>②⑥⑦で差額が端数の範囲内</li>
+      <li><span class="b b-mz">月ずれ</span>取引日付が当月より前(不一致にしない)</li>
+      <li><span class="b b-diff">不一致</span>どの手順でも一致しない → 差異明細で確認</li>
+      <li><span class="b b-un">未受領</span>受領データの最終日より後で受領がない売上</li></ul>
+      <p class="sub">日別タブ:差異 − うち月ずれ − うち端数 = 確認が必要な差異。Excelの照合明細は「不一致」で絞り込んで出力します。</p></div>
+  </div></section>`;
   }
 
   // ---------------------------------------------------------------- 照合一覧
